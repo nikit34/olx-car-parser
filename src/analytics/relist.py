@@ -26,9 +26,11 @@ that's the hard outer cap.
 """
 from __future__ import annotations
 
+import bisect
 from dataclasses import dataclass
 from typing import Mapping
 
+import numpy as np
 import pandas as pd
 
 
@@ -324,6 +326,20 @@ def compute_segment_dom_median(
 # ---------------------------------------------------------------------------
 
 
+_ROW_FIELDS = (
+    "olx_id", "brand", "model", "year", "generation",
+    "fuel_type", "transmission", "mileage_km", "engine_cc", "horsepower",
+    "district", "color", "sub_model", "trim_level", "doors", "seats",
+    "drive_type", "price_eur",
+)
+
+
+def _row_records(df: pd.DataFrame) -> list[dict]:
+    fields = [f for f in _ROW_FIELDS if f in df.columns]
+    columns = [df[f].tolist() for f in fields]
+    return [dict(zip(fields, values)) for values in zip(*columns)]
+
+
 def find_relists(
     listings_df: pd.DataFrame,
     dom_median_by_segment: Mapping[tuple, float] | None = None,
@@ -372,30 +388,38 @@ def find_relists(
         if "deactivation_reason" in df.columns
         else pd.Series("", index=df.index)
     )
-    originals = df[(~is_active) & (reason == "sold") & df["__deact"].notna()].copy()
-    if originals.empty:
+    is_original = (
+        (~is_active) & (reason == "sold") & df["__deact"].notna()
+    ).to_numpy()
+    if not is_original.any():
         return _empty_relist_df()
+
+    records = _row_records(df)
+    deactivated = df["__deact"].tolist()
 
     # Index every row with a known first_seen by (brand, model, year)
     # for O(1) per-segment candidate lookup.
-    df_with_dates = df[df["__first_seen"].notna()].copy()
-    by_key: dict[tuple, list] = {}
-    for idx in df_with_dates.index:
-        key = (
-            df_with_dates.at[idx, "brand"],
-            df_with_dates.at[idx, "model"],
-            df_with_dates.at[idx, "year"],
+    first_seen = df["__first_seen"].reset_index(drop=True)
+    first_seen = first_seen[first_seen.notna()].sort_values(kind="stable")
+    by_key: dict[tuple, tuple[list[int], list]] = {}
+    for pos, seen in zip(first_seen.index.tolist(), first_seen.tolist()):
+        rec = records[pos]
+        positions, times = by_key.setdefault(
+            (rec["brand"], rec["model"], rec["year"]), ([], []),
         )
-        by_key.setdefault(key, []).append(idx)
+        positions.append(pos)
+        times.append(seen)
 
     rows: list[dict] = []
     dom_map = dom_median_by_segment or {}
 
-    for orig_idx, orig in originals.iterrows():
+    for orig_idx in np.flatnonzero(is_original).tolist():
+        orig = records[orig_idx]
         key = (orig["brand"], orig["model"], orig["year"])
-        candidate_indices = by_key.get(key, [])
-        if not candidate_indices:
+        candidates = by_key.get(key)
+        if candidates is None:
             continue
+        candidate_positions, candidate_times = candidates
 
         gen = orig.get("generation") if "generation" in orig else None
         gen_key = gen if (gen is not None and pd.notna(gen) and str(gen) != "") else None
@@ -404,22 +428,21 @@ def find_relists(
             dom_median = dom_map.get((orig["brand"], orig["model"], None))
         window_days = _segment_window_days(dom_median)
 
-        deact = orig["__deact"]
+        deact = deactivated[orig_idx]
         window_end = deact + pd.Timedelta(days=window_days)
+        start = bisect.bisect_right(candidate_times, deact)
+        stop = bisect.bisect_right(candidate_times, window_end, start)
 
         # (score, cand_idx, MatchResult, gap_days)
         best: tuple[float, object, MatchResult, float] | None = None
 
-        for cand_idx in candidate_indices:
+        for i in range(start, stop):
+            cand_idx = candidate_positions[i]
             if cand_idx == orig_idx:
                 continue
-            cand = df_with_dates.loc[cand_idx]
-            first_seen = cand["__first_seen"]
-            if pd.isna(first_seen) or first_seen <= deact or first_seen > window_end:
-                continue
 
-            gap_days = (first_seen - deact).total_seconds() / 86400
-            result = compute_match_score(orig, cand, gap_days)
+            gap_days = (candidate_times[i] - deact).total_seconds() / 86400
+            result = compute_match_score(orig, records[cand_idx], gap_days)
             if result.rejected or result.score < threshold:
                 continue
             if best is None or result.score > best[0] or (
@@ -431,7 +454,7 @@ def find_relists(
             continue
 
         score, cand_idx, result, gap_days = best
-        cand = df_with_dates.loc[cand_idx]
+        cand = records[cand_idx]
         orig_price = orig.get("price_eur")
         cand_price = cand.get("price_eur")
         delta_eur: float | None = None

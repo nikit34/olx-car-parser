@@ -8,6 +8,7 @@ import pytest
 from src.analytics.relist import (
     DEFAULT_MATCH_THRESHOLD,
     DEFAULT_WINDOW_DAYS,
+    _ROW_FIELDS,
     _normalize_color,
     _segment_window_days,
     build_outcomes_df,
@@ -389,6 +390,73 @@ def test_find_relists_skips_relists_before_deactivation():
     ])
     out = find_relists(df, dom_median_by_segment={})
     assert out.empty
+
+
+def test_find_relists_window_bounds_exclude_deactivation_include_end():
+    df = pd.DataFrame([
+        _listing(
+            olx_id="orig",
+            is_active=False, deactivation_reason="sold",
+            deactivated_at=_utc(2026, 1, 1),
+            first_seen_at=_utc(2025, 11, 1),
+        ),
+        _listing(
+            olx_id="same_instant",
+            first_seen_at=_utc(2026, 1, 1),
+            mileage_km=82_000,
+        ),
+        _listing(
+            olx_id="window_end",
+            first_seen_at=_utc(2026, 1, 1) + pd.Timedelta(days=80),
+            mileage_km=82_000,
+        ),
+    ])
+    out = find_relists(
+        df, dom_median_by_segment={("Volkswagen", "Golf", "Mk7"): 20.0},
+    )
+    assert out["relist_olx_id"].tolist() == ["window_end"]
+    assert out.iloc[0]["window_days_used"] == 80
+
+
+def test_find_relists_equal_scores_pick_smaller_gap_regardless_of_row_order():
+    df = pd.DataFrame([
+        _listing(
+            olx_id="orig",
+            is_active=False, deactivation_reason="sold",
+            deactivated_at=_utc(2026, 1, 1),
+            first_seen_at=_utc(2025, 11, 1),
+        ),
+        _listing(
+            olx_id="later",
+            first_seen_at=_utc(2026, 2, 1),
+            mileage_km=82_000,
+        ),
+        _listing(
+            olx_id="sooner",
+            first_seen_at=_utc(2026, 1, 10),
+            mileage_km=82_000,
+        ),
+    ])
+    out = find_relists(df, dom_median_by_segment={})
+    assert out["relist_olx_id"].tolist() == ["sooner"]
+    assert out.iloc[0]["gap_days"] == 9.0
+
+
+def test_find_relists_rows_carry_every_field_the_scorer_reads():
+    read: set[str] = set()
+
+    class Recorder(dict):
+        def get(self, key, default=None):
+            read.add(key)
+            return super().get(key, default)
+
+    result = compute_match_score(
+        Recorder(_listing().to_dict()),
+        Recorder(_listing(olx_id="x2", mileage_km=82_000).to_dict()),
+        gap_days=10,
+    )
+    assert not result.rejected
+    assert read <= set(_ROW_FIELDS)
 
 
 def test_find_relists_excludes_marked_duplicates():
