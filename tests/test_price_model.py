@@ -828,3 +828,21 @@ class TestFlipperPrimitivesInFeatureSet:
         assert result is not None
         _models, _cat_maps, metrics, _oof, _calib, _unc, *_imp = result
         assert metrics["mae"] > 0  # smoke: training completed
+
+
+def test_importance_rows_keeps_small_folds_whole():
+    from src.analytics.price_model import _importance_rows
+
+    assert np.array_equal(_importance_rows(1200, 0), np.arange(1200))
+
+
+def test_importance_rows_caps_large_folds_deterministically():
+    from src.analytics.price_model import _IMPORTANCE_MAX_ROWS, _importance_rows
+
+    rows = _importance_rows(30_000, 3)
+    assert len(rows) == _IMPORTANCE_MAX_ROWS
+    assert len(np.unique(rows)) == _IMPORTANCE_MAX_ROWS
+    assert np.all(np.diff(rows) > 0)
+    assert rows.max() < 30_000
+    assert np.array_equal(rows, _importance_rows(30_000, 3))
+    assert not np.array_equal(rows, _importance_rows(30_000, 4))

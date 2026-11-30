@@ -962,6 +962,17 @@ def _per_row_conformal_q(
     return out
 
 
+_IMPORTANCE_MAX_ROWS = 5000
+_IMPORTANCE_SEED = 4242
+
+
+def _importance_rows(n_rows: int, fold_idx: int) -> np.ndarray:
+    if n_rows <= _IMPORTANCE_MAX_ROWS:
+        return np.arange(n_rows)
+    rng = np.random.default_rng(_IMPORTANCE_SEED + fold_idx)
+    return np.sort(rng.choice(n_rows, _IMPORTANCE_MAX_ROWS, replace=False))
+
+
 def _cv_metrics(
     df: pd.DataFrame,
     n_splits: int = 5,
@@ -1050,6 +1061,10 @@ def _cv_metrics(
         y_val_log = y_log[val_idx]
         sw_train = sample_weight_all[train_idx]
         sw_val = sample_weight_all[val_idx]
+        imp_rows = _importance_rows(len(val_idx), fold_idx)
+        X_imp = X_val[imp_rows]
+        y_imp_log = y_val_log[imp_rows]
+        sw_imp = sw_val[imp_rows]
 
         for name, alpha in _QUANTILES.items():
             model = _model_for_quantile(
@@ -1076,12 +1091,12 @@ def _cv_metrics(
                 mean_pinball_loss, alpha=alpha, greater_is_better=False,
             )
             perm_result = permutation_importance(
-                model, X_val, y_val_log,
+                model, X_imp, y_imp_log,
                 n_repeats=n_perm_repeats,
                 random_state=42 + fold_idx,
-                n_jobs=-1,
+                n_jobs=1,
                 scoring=scorer,
-                sample_weight=sw_val,
+                sample_weight=sw_imp,
             )
             perm_accum[name] += perm_result.importances_mean
 
@@ -1089,21 +1104,21 @@ def _cv_metrics(
             # val rows. Same baseline (no perm) loss subtracted; same set
             # of permutations reused across groups for apples-to-apples.
             base_loss = mean_pinball_loss(
-                y_val_log, base_val_pred, alpha=alpha, sample_weight=sw_val,
+                y_imp_log, base_val_pred[imp_rows], alpha=alpha, sample_weight=sw_imp,
             )
             rng = np.random.default_rng(42 + fold_idx)
-            perms = [rng.permutation(len(X_val)) for _ in range(n_perm_repeats)]
+            perms = [rng.permutation(len(X_imp)) for _ in range(n_perm_repeats)]
             for grp_name, feats in expanded_groups.items():
                 cols = [feat_to_idx[f] for f in feats if f in feat_to_idx]
                 if not cols:
                     continue
                 losses = []
                 for perm in perms:
-                    X_perm = X_val.copy()
-                    X_perm[:, cols] = X_val[perm][:, cols]
+                    X_perm = X_imp.copy()
+                    X_perm[:, cols] = X_imp[perm][:, cols]
                     losses.append(mean_pinball_loss(
-                        y_val_log, model.predict(X_perm),
-                        alpha=alpha, sample_weight=sw_val,
+                        y_imp_log, model.predict(X_perm),
+                        alpha=alpha, sample_weight=sw_imp,
                     ))
                 grouped_perm_accum[name][grp_name] += float(
                     np.mean(losses) - base_loss
@@ -1113,9 +1128,9 @@ def _cv_metrics(
             # log1p(EUR) space. Sum |contrib| across val rows, divide by total
             # val count at the end → arithmetic mean over the OOF distribution.
             # Last column is the expected_value (baseline), drop it.
-            contribs = model.predict(X_val, pred_contrib=True)
+            contribs = model.predict(X_imp, pred_contrib=True)
             shap_abs_sum[name] += np.abs(contribs[:, :n_features]).sum(axis=0)
-            shap_n[name] += len(X_val)
+            shap_n[name] += len(X_imp)
 
     # Per-quantile early-stop suggestion (median across folds). Tails converge
     # at different rates than median, so each gets its own count. Compute now
