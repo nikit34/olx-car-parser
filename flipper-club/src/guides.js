@@ -42,6 +42,9 @@ const SRC = {
   recall: ["Plataforma RECALL (ACAP e IMT)", "https://recall.motordata.pt/"],
   fgaMatricula: ["Verificar matrícula: o carro tem seguro? (FGA)", "https://www.fga.asf.com.pt/pt/verificar-matr%c3%adcula"],
   decoCarroUsado: ["Carro usado: cuidados na compra (DECO PROteste)", "https://www.deco.proteste.pt/auto/automoveis/dicas/carro-usado-cuidados-na-compra"],
+  dl291: ["Decreto-Lei n.º 291/2007, legislação consolidada, artigos 36.º a 43.º (ASF, PDF)", "https://www.asf.com.pt/documents/114053/114086/DecretoLein2912007de21deAgosto.pdf/2942a825-325d-f603-97e4-a609c29a3e98"],
+  cimpasCustos: ["Custos da mediação e da arbitragem (CIMPAS)", "https://www.cimpas.pt/pt/custos-2"],
+  cimpasReg: ["Regulamento do CIMPAS (PDF)", "https://www.cimpas.pt/files/files/novo%20regulamento%2012-01-2023%20%28minimizada%29.pdf"],
 };
 
 function marketLine(mk) {
@@ -79,7 +82,7 @@ export const GUIDES = [
   {
     slug: "perda-total-contestar-valor-venal",
     audience: "sinistro",
-    updated: "2026-11-14",
+    updated: "2026-11-30",
     title: "Perda total: como contestar o valor venal proposto pela seguradora",
     h1: "Perda total: como contestar o valor venal da seguradora",
     description: "Como a seguradora calcula o valor venal numa perda total, o que tens de provar para pedir mais, como os tribunais trataram anúncios de carros semelhantes e os passos para contestar, com fontes.",
@@ -101,7 +104,14 @@ export const GUIDES = [
       <p class="fc-p">Contam, mas com desconto. No acórdão do Supremo Tribunal de Justiça de 2018, um anúncio do Standvirtual entrou nos factos provados ao lado de uma peritagem e da tabela Eurotax, e o valor fixado foi o do anúncio. Na Relação do Porto, em 2024, o tribunal usou anúncios do Standvirtual e do Autouncle para fixar o valor, mas chamou aos preços pedidos «normalmente sobrevalorizados», e esses anúncios foram vistos um ano depois do acidente. Na Relação de Guimarães, em 2017, dois anúncios não chegaram para afastar a tabela Eurotax da seguradora sem uma peritagem.</p>
       <p class="fc-p">Daí três regras práticas: anúncios da data do sinistro e não de hoje, muitos anúncios e não dois, e uma peritagem quando a diferença justifica o custo.</p>
       <h2 class="fc-h2">O problema é que os anúncios dessa data já desapareceram</h2>
-      <p class="fc-p">Quando chega a proposta da seguradora, semanas depois do acidente, os anúncios desse dia já saíram do OLX e do Standvirtual. O Carsbuyer guarda os anúncios de carros usados destes dois sites desde março de 2026, com as datas em que os vimos e os preços pedidos. Com isso fazemos um <a href="/pt/relatorio-valor-venal">relatório datado com os anúncios comparáveis à data do teu sinistro</a>, com duplicados entre sites removidos, mediana, intervalo, limitações escritas e um modelo de carta à seguradora já preenchido. Não é uma peritagem nem aconselhamento jurídico: é o levantamento de mercado que podes juntar à tua contestação, sozinho ou com uma peritagem.</p>`,
+      <p class="fc-p">Quando chega a proposta da seguradora, semanas depois do acidente, os anúncios desse dia já saíram do OLX e do Standvirtual. O Carsbuyer guarda os anúncios de carros usados destes dois sites desde março de 2026, com as datas em que os vimos e os preços pedidos. Com isso fazemos um <a href="/pt/relatorio-valor-venal">relatório datado com os anúncios comparáveis à data do teu sinistro</a>, com duplicados entre sites removidos, mediana, intervalo, limitações escritas e um modelo de carta à seguradora já preenchido. Não é uma peritagem nem aconselhamento jurídico: é o levantamento de mercado que podes juntar à tua contestação, sozinho ou com uma peritagem.</p>
+      <h2 class="fc-h2">Outros guias sobre perda total</h2>
+      <ul class="fc-ul">
+        <li class="fc-li"><a href="/pt/guias/quando-e-perda-total">Quando há perda total: a regra dos 100% e dos 120% com contas</a></li>
+        <li class="fc-li"><a href="/pt/guias/salvado-perda-total">Salvado: ficar com o carro ou entregá-lo à seguradora</a></li>
+        <li class="fc-li"><a href="/pt/guias/prazos-seguradora-sinistro-automovel">Prazos da seguradora, carro de substituição e onde reclamar</a></li>
+        <li class="fc-li"><a href="/pt/guias/carta-seguradora-contestar-perda-total">Modelo de carta para contestar a proposta</a></li>
+      </ul>`,
     faq: [
       ["O que é o valor venal numa perda total?", "É o valor do carro imediatamente antes do acidente, isto é, quanto custaria comprar um carro equivalente nessa data. Se ficares com o salvado, o valor dele é descontado da indemnização."],
       ["Quem tem de provar que o carro valia mais?", "O lesado. Num acórdão de 2024, a Relação do Porto lembrou que cabe ao lesado provar que o valor de substituição é maior do que o indicado pela seguradora."],
@@ -109,6 +119,195 @@ export const GUIDES = [
       ["Quanto custa contestar?", "Pedir o cálculo à seguradora e responder por escrito não custa nada. Uma contra-peritagem independente custa, por exemplo, a partir de 150 € mais IVA na GEPSA. O relatório de anúncios da data do sinistro do Carsbuyer custa 75 € com fatura-recibo."],
     ],
     sources: ["decoPerdaTotal", "trp2024", "stj2018", "trg2017", "gepsa"],
+  },
+  {
+    slug: "quando-e-perda-total",
+    audience: "sinistro",
+    updated: "2026-11-30",
+    title: "Quando há perda total: a regra dos 100% e dos 120% com contas",
+    h1: "Quando é que a seguradora pode declarar perda total",
+    description: "Os três casos em que a lei considera um carro em perda total, a regra dos 100% e dos 120% do valor venal com exemplos de contas, e porque um valor venal mais alto pode mudar a decisão para reparação.",
+    body: () => `
+      <p class="fc-p">Numa perda total a seguradora deixa de pagar a reparação e paga o carro em dinheiro. O artigo 41.º do Decreto-Lei n.º 291/2007, que regula o seguro obrigatório de responsabilidade civil automóvel, diz em que casos isso acontece e como se calcula o valor a pagar.</p>
+      <h2 class="fc-h2">Os três casos da lei</h2>
+      <ol class="fc-ul">
+        <li class="fc-li"><b>O carro desapareceu ou ficou totalmente destruído.</b></li>
+        <li class="fc-li"><b>A reparação é impossível ou tecnicamente desaconselhável</b>, por terem sido gravemente afetadas as condições de segurança do carro.</li>
+        <li class="fc-li"><b>A reparação somada ao valor do salvado ultrapassa 100% do valor venal</b>, se o carro tem menos de dois anos, ou <b>120%</b>, se tem mais.</li>
+      </ol>
+      <p class="fc-p">O terceiro caso é o mais frequente e é o único que depende de contas. Por isso vale a pena fazê-las tu também, com os números da proposta.</p>
+      <h2 class="fc-h2">As contas, com um exemplo</h2>
+      <p class="fc-p">Um carro com seis anos, valor venal proposto de 6 000 € e salvado avaliado em 1 500 €. Para um carro com mais de dois anos o limite é 120% de 6 000 €, ou seja 7 200 €.</p>
+      <div class="fc-scroll"><table class="fc-tbl">
+        <thead><tr><th>Orçamento de reparação</th><th>Reparação mais salvado</th><th>Limite de 120%</th><th>Resultado</th></tr></thead>
+        <tbody>
+          <tr><td>5 500 €</td><td>7 000 €</td><td>7 200 €</td><td><b>Repara-se</b></td></tr>
+          <tr><td>6 000 €</td><td>7 500 €</td><td>7 200 €</td><td><b>Perda total</b></td></tr>
+        </tbody></table></div>
+      <p class="fc-p">Repara que o salvado entra na soma. Quanto mais alto o avaliarem, mais perto fica a perda total, mesmo que a reparação custe menos do que o carro vale.</p>
+      <h2 class="fc-h2">Porque o valor venal pesa duas vezes</h2>
+      <p class="fc-p">O valor venal decide se há perda total e decide quanto recebes. Na segunda linha do exemplo, se mostrares que um carro igual custava 6 500 € antes do acidente, o limite passa para 7 800 €, a soma de 7 500 € fica abaixo dele e o carro volta a ser reparado. Se mesmo assim houver perda total, a indemnização sobe 500 €.</p>
+      <p class="fc-p">A lei define este valor como o <b>valor de substituição no momento anterior ao acidente</b> (artigo 41.º, n.º 2), isto é, quanto custava comprar um carro equivalente nesse dia. Como o provar está no guia <a href="/pt/guias/perda-total-contestar-valor-venal">como contestar o valor venal</a>.</p>
+      <h2 class="fc-h2">Quanto recebes</h2>
+      <p class="fc-p">O valor venal, se entregares o salvado. O valor venal menos o valor do salvado, se ficares com ele (artigo 41.º, n.º 3). No exemplo, 6 000 €, ou 4 500 € mais o carro acidentado. O guia <a href="/pt/guias/salvado-perda-total">salvado na perda total</a> explica quando compensa cada opção.</p>
+      <h2 class="fc-h2">O que a seguradora te tem de dizer</h2>
+      <p class="fc-p">Quando propõe uma perda total, a seguradora é obrigada a indicar quem orçamentou a reparação e avaliou se era viável, o valor venal que considerou e a estimativa do salvado, com a identificação de quem se compromete a comprá-lo por esse valor (artigo 41.º, n.º 4). Se a proposta não traz estes elementos, pede-os por escrito antes de responder. O <a href="/pt/guias/carta-seguradora-contestar-perda-total">modelo de carta à seguradora</a> já inclui esse pedido.</p>
+      <h2 class="fc-h2">Isto aplica-se ao teu caso?</h2>
+      <p class="fc-p">Estas regras estão no capítulo do decreto-lei sobre a regularização dos sinistros do seguro de responsabilidade civil automóvel, ou seja, quando paga a seguradora de quem causou o acidente. Se a perda total vem da tua própria cobertura de danos próprios, contam primeiro as condições da tua apólice, em particular o valor seguro do carro, e convém lê-las antes de discutir números.</p>`,
+    faq: [
+      ["A partir de que idade do carro o limite passa a 120%?", "A lei distingue carros com menos e com mais de dois anos. Até aos dois anos o limite é 100% do valor venal, a partir daí é 120%."],
+      ["Pode haver perda total se a reparação custar menos do que o carro vale?", "Pode, porque o valor do salvado entra na soma. Num carro com mais de dois anos basta que a reparação mais o salvado ultrapassem 120% do valor venal. Também há perda total quando a reparação é impossível ou tecnicamente desaconselhável por razões de segurança, seja qual for o custo."],
+      ["Se eu provar que o carro valia mais, posso evitar a perda total?", "Pode acontecer. O limite é uma percentagem do valor venal, por isso um valor venal mais alto sobe o limite e pode deixar a reparação abaixo dele. Para isso precisas de provas do valor de substituição na data do acidente, como anúncios de carros equivalentes dessa data ou uma peritagem."],
+      ["Estas regras valem para o seguro de danos próprios?", "O artigo 41.º está no capítulo que regula os sinistros do seguro obrigatório de responsabilidade civil. Num sinistro pago pela tua cobertura de danos próprios contam primeiro as condições da apólice."],
+    ],
+    sources: ["dl291", "decoPerdaTotal"],
+  },
+  {
+    slug: "salvado-perda-total",
+    audience: "sinistro",
+    updated: "2026-11-30",
+    title: "Salvado na perda total: ficar com o carro ou entregá-lo à seguradora",
+    h1: "Salvado na perda total: ficar com ele ou entregá-lo",
+    description: "O que é o salvado, como entra na decisão de perda total e na indemnização, quem a seguradora tem de indicar como comprador e o que muda se ficares com o carro acidentado.",
+    body: () => `
+      <p class="fc-p">O salvado é o que resta do carro depois do acidente. Tem valor, porque se vendem peças, chapa e às vezes o carro inteiro para reparar. Numa perda total esse valor conta duas vezes, na decisão e no pagamento.</p>
+      <h2 class="fc-h2">Na decisão</h2>
+      <p class="fc-p">Há perda total por custo quando a reparação somada ao valor do salvado ultrapassa 100% do valor venal, em carros com menos de dois anos, ou 120%, nos mais velhos (artigo 41.º do Decreto-Lei n.º 291/2007). Um salvado avaliado mais alto empurra a soma para cima e torna a perda total mais provável. O guia <a href="/pt/guias/quando-e-perda-total">quando há perda total</a> tem as contas com exemplos.</p>
+      <h2 class="fc-h2">No pagamento</h2>
+      <p class="fc-p">Se entregares o salvado, recebes o valor venal. Se ficares com ele, recebes o valor venal menos o valor do salvado (artigo 41.º, n.º 3). Num exemplo com um valor venal de 6 000 € e um salvado avaliado em 1 500 €, as contas ficam assim.</p>
+      <div class="fc-scroll"><table class="fc-tbl">
+        <thead><tr><th>Opção</th><th>Recebes</th><th>Ficas com o carro</th></tr></thead>
+        <tbody>
+          <tr><td>Entregas o salvado</td><td>6 000 €</td><td>Não</td></tr>
+          <tr><td>Ficas com o salvado</td><td>4 500 €</td><td>Sim</td></tr>
+        </tbody></table></div>
+      <p class="fc-p">No papel dá o mesmo. Na prática, ficar com o salvado só compensa se conseguires mais de 1 500 € por ele, ou se o queres reparar ou aproveitar as peças.</p>
+      <h2 class="fc-h2">Quem compra o salvado</h2>
+      <p class="fc-p">Ao propor a perda total, a seguradora tem de te dar a estimativa do valor do salvado e identificar quem se compromete a comprá-lo por esse valor (artigo 41.º, n.º 4, alínea c). Isto protege-te de uma avaliação inflacionada. Se o salvado foi avaliado alto e isso te baixa a indemnização, há um comprador identificado que se comprometeu a pagar esse valor.</p>
+      <p class="fc-p">Se for a seguradora a ficar com o salvado, o pagamento depende de lhe entregares o Documento Único Automóvel ou, nos carros com documentos antigos, o título de registo de propriedade e o livrete (artigo 43.º, n.º 4). Tem-nos à mão para não atrasares o pagamento.</p>
+      <h2 class="fc-h2">Se ficares com o salvado</h2>
+      <ul class="fc-ul">
+        <li class="fc-li">A lei manda cancelar a matrícula de um carro em perda total, nos termos do artigo 119.º do Código da Estrada (artigo 41.º, n.º 5). Se o queres reparar e voltar a circular, confirma antes com o IMT o que é preciso.</li>
+        <li class="fc-li">Se o pensas vender por tua conta, pede propostas a mais do que um comprador de salvados antes de responder à seguradora, porque é esse número que decide se ficar com ele compensa.</li>
+      </ul>
+      <h2 class="fc-h2">E se o valor do salvado estiver errado?</h2>
+      <p class="fc-p">Contesta-o como o valor venal, por escrito e com números. Se ficares com o salvado, uma avaliação alta prejudica-te duas vezes, porque aproxima a perda total e baixa o que recebes. O <a href="/pt/guias/carta-seguradora-contestar-perda-total">modelo de carta à seguradora</a> pede os cálculos e a identificação do comprador do salvado.</p>`,
+    faq: [
+      ["Recebo mais se ficar com o salvado?", "Não em dinheiro. Ficando com ele, a indemnização é o valor venal menos o valor do salvado. Só compensa se o venderes por mais do que esse valor ou se quiseres reparar o carro ou aproveitar as peças."],
+      ["A seguradora tem de dizer quem compra o salvado?", "Sim. Quando propõe uma perda total, tem de indicar a estimativa do valor do salvado e quem se compromete a comprá-lo por esse valor (artigo 41.º, n.º 4, do Decreto-Lei n.º 291/2007)."],
+      ["Posso voltar a pôr o carro a circular depois de uma perda total?", "Na perda total a matrícula é cancelada, nos termos do artigo 119.º do Código da Estrada. Antes de decidires reparar o salvado, confirma com o IMT o que é preciso para voltar a circular."],
+      ["Que documentos tenho de entregar para receber?", "Se a seguradora ficar com o salvado, o pagamento depende da entrega do Documento Único Automóvel ou, nos carros com documentos antigos, do título de registo de propriedade e do livrete."],
+    ],
+    sources: ["dl291", "decoPerdaTotal"],
+  },
+  {
+    slug: "prazos-seguradora-sinistro-automovel",
+    audience: "sinistro",
+    updated: "2026-11-30",
+    title: "Prazos da seguradora num sinistro automóvel e o que fazer quando falha",
+    h1: "Prazos da seguradora num sinistro: o que a lei impõe",
+    description: "Os prazos do Decreto-Lei n.º 291/2007 para o primeiro contacto, a peritagem, a resposta e o pagamento, quando se reduzem a metade, o carro de substituição numa perda total, os juros em dobro e onde reclamar.",
+    body: () => `
+      <p class="fc-p">Num sinistro do seguro automóvel obrigatório, a seguradora que o regulariza tem prazos fixados por lei para te contactar, fazer a peritagem, responder e pagar. Estão nos artigos 36.º a 43.º do Decreto-Lei n.º 291/2007, contam-se em dias úteis e começam quando o sinistro lhe é comunicado.</p>
+      <h2 class="fc-h2">Os prazos</h2>
+      <div class="fc-scroll"><table class="fc-tbl">
+        <thead><tr><th>Passo</th><th>Prazo</th><th>Com declaração amigável</th></tr></thead>
+        <tbody>
+          <tr><td>Primeiro contacto e marcação da peritagem, a contar de quando comunicas o sinistro</td><td>2 dias úteis</td><td>2 dias úteis</td></tr>
+          <tr><td>Peritagem concluída, a contar do fim do prazo do primeiro contacto</td><td>8 dias úteis</td><td>4 dias úteis</td></tr>
+          <tr><td>Peritagem com desmontagem, a contar do mesmo momento</td><td>12 dias úteis</td><td>6 dias úteis</td></tr>
+          <tr><td>Relatório da peritagem disponível, depois de concluída a peritagem</td><td>4 dias úteis</td><td>2 dias úteis</td></tr>
+          <tr><td>Assumir ou recusar a responsabilidade, a contar do fim do prazo do primeiro contacto</td><td>30 dias úteis</td><td>15 dias úteis</td></tr>
+          <tr><td>Pagamento da indemnização, depois de assumida a responsabilidade</td><td>8 dias úteis</td><td>8 dias úteis</td></tr>
+        </tbody></table></div>
+      <p class="fc-p">Os prazos da peritagem e da resposta duplicam em caso de condições climatéricas excecionais ou de um número excecionalmente elevado de acidentes ao mesmo tempo, e suspendem-se se a seguradora estiver a investigar uma suspeita fundamentada de fraude. Se a peritagem for feita numa oficina que não foi indicada pela seguradora, os prazos da peritagem contam a partir do dia em que a oficina está disponível e tu autorizas.</p>
+      <h2 class="fc-h2">Numa perda total</h2>
+      <ul class="fc-ul">
+        <li class="fc-li"><b>A proposta tem de trazer números e nomes.</b> Quem orçamentou a reparação, o valor venal considerado, a estimativa do salvado e quem se compromete a comprá-lo por esse valor (artigo 41.º, n.º 4).</li>
+        <li class="fc-li"><b>Carro de substituição.</b> Se o teu carro ficou imobilizado, tens direito a um carro de substituição de características semelhantes a partir do dia em que a seguradora assume a responsabilidade. Numa perda total esse direito acaba quando a seguradora põe à tua disposição o pagamento da indemnização (artigo 42.º). As despesas de transporte a mais no período em que não tiveste carro de substituição também podem ser indemnizadas.</li>
+        <li class="fc-li"><b>Pagamento em 8 dias úteis</b> depois de assumir a responsabilidade. Se pagar mais tarde, a seguradora deve juros de mora no dobro da taxa legal sobre o montante em atraso (artigo 43.º, n.º 3).</li>
+      </ul>
+      <h2 class="fc-h2">Quando a seguradora falha</h2>
+      <ul class="fc-ul">
+        <li class="fc-li"><b>Proposta fora de prazo.</b> São devidos juros no dobro da taxa legal sobre a indemnização fixada pelo tribunal ou sobre a proposta tardia que aceitares, a contar do fim do prazo (artigo 38.º, n.º 2).</li>
+        <li class="fc-li"><b>Proposta manifestamente insuficiente.</b> Se um tribunal fixar um valor mais alto, a seguradora deve juros no dobro da taxa legal sobre a diferença, desde o fim do prazo da proposta (artigo 38.º, n.º 3). A lei chama proposta razoável à que não gera um desequilíbrio significativo em desfavor do lesado.</li>
+        <li class="fc-li"><b>Recusa sem fundamento ou atrasada.</b> Quando recusa a responsabilidade, não a consegue determinar ou os danos não são quantificáveis, a seguradora deve uma resposta fundamentada em todos os pontos do teu pedido. Se atrasar, além dos juros deve 200 € por cada dia de atraso, metade para ti e metade para a ASF (artigo 40.º).</li>
+      </ul>
+      <p class="fc-p">Ao reclamar, pede estes juros por escrito e indica o artigo. Em caso de desacordo, quem decide é o tribunal ou o tribunal arbitral.</p>
+      <h2 class="fc-h2">Onde reclamar</h2>
+      <ol class="fc-ul">
+        <li class="fc-li"><b>Primeiro na própria seguradora</b>, por escrito, no serviço de reclamações. O CIMPAS só aceita um litígio que já tenha sido apresentado à entidade de quem se reclama.</li>
+        <li class="fc-li"><b>Na ASF</b>, a Autoridade de Supervisão de Seguros e Fundos de Pensões, que supervisiona as seguradoras.</li>
+        <li class="fc-li"><b>No CIMPAS</b>, o centro de mediação e arbitragem de seguros. A reclamação começa sem custos. Se seguir para mediação e arbitragem, cada parte paga 3% do valor reclamado, com um mínimo de 70 € e um máximo de 700 €, e não é obrigatório ter advogado. O regulamento fixa 90 dias para decidir depois de o processo estar completo, prorrogáveis nos casos complexos. Para haver arbitragem, a seguradora tem de a aceitar ou ter aderido ao centro, e o CIMPAS não trata sinistros ocorridos fora de Portugal.</li>
+        <li class="fc-li"><b>Julgado de paz ou tribunal</b>, quando não há acordo.</li>
+      </ol>
+      <p class="fc-p">Para discutir o valor, e não só os prazos, precisas de mostrar quanto valia o carro. Os passos estão no guia <a href="/pt/guias/perda-total-contestar-valor-venal">como contestar o valor venal</a>, e a carta pronta no <a href="/pt/guias/carta-seguradora-contestar-perda-total">modelo de carta à seguradora</a>.</p>`,
+    faq: [
+      ["Quanto tempo tem a seguradora para me dar uma resposta?", "30 dias úteis contados a partir do fim do prazo de 2 dias úteis para o primeiro contacto, ou 15 dias úteis se houve declaração amigável. Nesse prazo tem de assumir a responsabilidade com uma proposta de indemnização ou recusá-la com uma resposta fundamentada."],
+      ["Tenho direito a carro de substituição numa perda total?", "Se o carro ficou imobilizado, sim, a partir do dia em que a seguradora assume a responsabilidade e até pôr à tua disposição o pagamento da indemnização (artigo 42.º do Decreto-Lei n.º 291/2007)."],
+      ["O que acontece se a seguradora pagar tarde?", "A indemnização deve ser paga em 8 dias úteis depois de a seguradora assumir a responsabilidade. Depois disso deve juros de mora no dobro da taxa legal sobre o que ficou por pagar (artigo 43.º, n.º 3)."],
+      ["Quanto custa reclamar no CIMPAS?", "A reclamação começa sem custos. Se o processo seguir para mediação e arbitragem, cada parte paga 3% do valor reclamado, com um mínimo de 70 € e um máximo de 700 €, e não é obrigatório ter advogado. Antes tens de ter reclamado à própria seguradora."],
+    ],
+    sources: ["dl291", "cimpasCustos", "cimpasReg", "decoPerdaTotal"],
+  },
+  {
+    slug: "carta-seguradora-contestar-perda-total",
+    audience: "sinistro",
+    updated: "2026-11-30",
+    title: "Carta à seguradora para contestar a perda total: modelo para copiar",
+    h1: "Modelo de carta para contestar a proposta de perda total",
+    description: "Modelo gratuito de carta à seguradora para recusar o valor venal proposto numa perda total, pedir os cálculos e o comprador do salvado e apresentar o valor de substituição com provas, com os artigos da lei.",
+    body: () => `
+      <p class="fc-p">Se não concordas com o valor proposto numa perda total, responde por escrito antes de aceitar. A carta abaixo segue o artigo 41.º do Decreto-Lei n.º 291/2007, pede à seguradora o que ela é obrigada a informar e apresenta o teu valor com provas. Substitui o que está entre parênteses retos e apaga o que não se aplica ao teu caso.</p>
+      <h2 class="fc-h2">Antes de enviar</h2>
+      <ul class="fc-ul">
+        <li class="fc-li">Tem à mão a proposta da seguradora, o número do processo e o relatório da peritagem. A seguradora deve disponibilizar o relatório em 4 dias úteis depois de concluir a peritagem.</li>
+        <li class="fc-li">Junta as provas do valor de substituição. Anúncios de carros equivalentes à venda na data do acidente pesam mais do que anúncios de hoje, e uma peritagem independente ajuda quando a diferença é grande. Os detalhes estão no guia <a href="/pt/guias/perda-total-contestar-valor-venal">como contestar o valor venal</a>.</li>
+        <li class="fc-li">Envia por email e guarda a prova do envio, ou por carta registada com aviso de receção, que prova a data em que a seguradora a recebeu.</li>
+      </ul>
+      <h2 class="fc-h2">Modelo de carta</h2>
+      <div class="side-card" style="white-space:pre-wrap;font-size:14px;line-height:1.6;">[Nome]
+[Morada]
+[Email e telefone]
+
+[Nome da seguradora]
+Serviço de gestão de sinistros
+[Morada ou email da seguradora]
+
+[Local], [data]
+
+Assunto: Processo de sinistro n.º [número], viatura [matrícula], acidente de [data do acidente]. Contestação da proposta de indemnização por perda total.
+
+Exmos. Senhores,
+
+Recebi a vossa proposta de [data da proposta], que considera a viatura em perda total com um valor venal de [valor] € e um salvado de [valor] €, e propõe uma indemnização de [valor] €.
+
+Não aceito esta proposta, pelos motivos seguintes.
+
+1. Nos termos do artigo 41.º, n.º 2, do Decreto-Lei n.º 291/2007, o valor venal corresponde ao valor de substituição da viatura no momento anterior ao acidente, isto é, ao preço de um veículo equivalente nessa data. Segundo [os anúncios de veículos equivalentes à venda na data do acidente / o relatório de mercado / a peritagem] que junto, esse valor era de [valor] €.
+
+2. Nos termos do artigo 41.º, n.º 4, do mesmo decreto-lei, solicito que me indiquem por escrito a entidade que quantificou o valor da reparação e avaliou a sua exequibilidade, o método e as fontes usados para fixar o valor venal, incluindo a versão, o motor, a quilometragem e a data considerados, e a identificação de quem se compromete a adquirir o salvado pelo valor indicado.
+
+3. Solicito também cópia do relatório da peritagem e dos relatórios de averiguação, nos termos do artigo 36.º, n.º 1, alínea d), do mesmo decreto-lei.
+
+Peço que a indemnização seja revista para [valor] € [com entrega do salvado / deduzido o valor do salvado, que pretendo manter].
+
+[Enquanto a viatura estiver imobilizada, solicito um veículo de substituição de características semelhantes, nos termos do artigo 42.º do mesmo decreto-lei.]
+
+Aguardo a vossa resposta por escrito. Na falta de acordo, apresentarei reclamação à Autoridade de Supervisão de Seguros e Fundos de Pensões e ao CIMPAS, sem prejuízo do recurso aos tribunais.
+
+Com os melhores cumprimentos,
+[Nome]
+
+Anexos: [lista dos documentos que juntas]</div>
+      <h2 class="fc-h2">Depois de enviar</h2>
+      <p class="fc-p">Não assines a aceitação da proposta enquanto a contestação estiver em curso. Se a seguradora não responder ou mantiver o valor sem os elementos que pediste, os prazos que tem de cumprir e onde reclamar estão no guia <a href="/pt/guias/prazos-seguradora-sinistro-automovel">prazos da seguradora num sinistro</a>.</p>`,
+    faq: [
+      ["Posso enviar a contestação por email?", "Podes, desde que guardes a prova do envio. Uma carta registada com aviso de receção prova melhor a data em que a seguradora a recebeu."],
+      ["Que provas devo juntar à carta?", "Anúncios de carros equivalentes à venda na data do acidente, com o mesmo modelo, motor, ano e quilometragem parecida, e uma peritagem independente quando a diferença o justifica. Os tribunais descontam os anúncios por serem preços pedidos, por isso ajuda que sejam muitos e da data certa."],
+      ["Esta carta serve para o seguro de danos próprios?", "A carta cita o regime do seguro obrigatório de responsabilidade civil, que se aplica quando paga a seguradora de quem causou o acidente. Num sinistro pago pela tua cobertura de danos próprios, adapta os argumentos às condições da tua apólice."],
+    ],
+    sources: ["dl291", "trp2024", "stj2018", "decoPerdaTotal"],
   },
   {
     slug: "documentos-para-vender-carro",
@@ -625,7 +824,7 @@ export function renderGuidesHub({ market, stats, host, depositCount, builtAt }) 
   const body = crumbs([{ name: "Início", href: "/pt" }, { name: "Guias" }]) + `
     <section class="section fc-wrap" style="padding-top:16px;">
       <h1 class="fc-h1">Guias para comprar e vender um carro usado em Portugal</h1>
-      <p class="fc-p">O que é preciso saber dos dois lados do negócio: o que verificar antes de comprar, quanto pedir e em quantos dias vende, vender a um stand ou por conta própria, documentos, registo de propriedade, crédito e reserva, carros importados, burlas e o que fazer depois da venda. Escritos a partir das páginas oficiais do IRN, do gov.pt, da Autoridade Tributária e do Diário da República, com os números do nosso acompanhamento do mercado.</p>
+      <p class="fc-p">O que é preciso saber dos dois lados do negócio: o que verificar antes de comprar, quanto pedir e em quantos dias vende, vender a um stand ou por conta própria, documentos, registo de propriedade, crédito e reserva, carros importados, burlas, o que fazer depois da venda e como lidar com a seguradora numa perda total. Escritos a partir das páginas oficiais do IRN, do gov.pt, da Autoridade Tributária e do Diário da República, com os números do nosso acompanhamento do mercado.</p>
       ${market && market.s30 != null ? `<p class="fc-p">${marketLine(market)}</p>` : ""}
       <ul class="fc-ul">${items}</ul>
       ${stats && stats.listings ? provenance({ n: stats.listings, builtAt, measure: "Preço pedido em anúncios ativos (mediana e P25-P75); dias até sair do anúncio" }) : ""}

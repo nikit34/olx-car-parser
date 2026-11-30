@@ -1903,7 +1903,7 @@ async function ptSitemapEntries(env, base) {
     add("/pt/liquidez", "weekly", "0.7");
     add("/pt/vender", "weekly", "0.7");
     add("/pt/guias", "monthly", "0.6");
-    for (const g of GUIDES) add(`/pt/guias/${g.slug}`, "monthly", "0.6", GUIDES_UPDATED);
+    for (const g of GUIDES) add(`/pt/guias/${g.slug}`, "monthly", "0.6", g.updated || GUIDES_UPDATED);
     add("/pt/sobrevalorizados", "weekly", "0.6");
 
     for (const [slug, rec] of Object.entries(models)) {
@@ -2124,6 +2124,10 @@ async function handleLlmsTxt(request, env, url) {
     `- [Simulador de ISV](${base}/pt/isv)`,
     `- [Valor de mercado de um carro numa data passada (perda total, valor venal): relatório pago com anúncios comparáveis dessa data](${base}/pt/relatorio-valor-venal)`,
     `- [Perda total: como contestar o valor venal proposto pela seguradora, com acórdãos e passos](${base}/pt/guias/perda-total-contestar-valor-venal)`,
+    `- [Quando há perda total: a regra dos 100% e dos 120% do valor venal, com contas](${base}/pt/guias/quando-e-perda-total)`,
+    `- [Salvado na perda total: ficar com o carro ou entregá-lo, e o comprador que a seguradora tem de indicar](${base}/pt/guias/salvado-perda-total)`,
+    `- [Prazos da seguradora num sinistro automóvel, carro de substituição, juros em dobro e onde reclamar](${base}/pt/guias/prazos-seguradora-sinistro-automovel)`,
+    `- [Modelo de carta à seguradora para contestar a proposta de perda total](${base}/pt/guias/carta-seguradora-contestar-perda-total)`,
     `- [Metodologia](${base}/pt/metodologia)`,
     `- [Quem somos](${base}/pt/sobre)`,
     `- [Sitemap](${base}/pt/sitemap.xml)`,
