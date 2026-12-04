@@ -163,6 +163,8 @@ HISTORY_REPORT_URL = "https://www.carvertical.com/pt"
 # "quanto pedir por um X", which is the same corpus the price pages already read,
 # so there is no reason to hold it open past the price layer it depends on.
 VENDER_WAVE_MODELS = "80"
+GOOGLE_CORE = "on"
+GOOGLE_CORE_MODELS = "20"
 
 # Cron. Records the weekly market cut for /pt/mercado/indice.
 #

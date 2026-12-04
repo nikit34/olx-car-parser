@@ -9,6 +9,7 @@
 // Screens: Landing (/pt) → Mercado feed (/pt/mercado) → Car detail (/pt/car).
 
 import { t, href as ihref, languageSwitcher, consentBannerL, geoBannerL, alternatePaths, navExtras } from "./i18n.js";
+import { googleCoreEnabled, googleCorePath } from "./google-core.js";
 
 const ZONE_LABEL = {
   norte: "Norte",
@@ -994,7 +995,7 @@ function alternateLinks(L, canonical, origin) {
 // ── Shell ─────────────────────────────────────────────────────────────────────
 export function layout({ title, body, zone, nav, depositCount, index = false, description = null,
                  canonical = null, jsonLd = null, host = null, image = null, type = "website",
-                 ogUrl: ogUrlOverride = null, altJson = null, locale = null }) {
+                 ogUrl: ogUrlOverride = null, altJson = null, locale = null, googleIndex = null }) {
   const L = locale || null;
   const navItem = (key, label, href) =>
     `<a href="${href}" class="${nav === key ? "active" : ""}">${label}</a>`;
@@ -1002,13 +1003,16 @@ export function layout({ title, body, zone, nav, depositCount, index = false, de
   // still "follow" — ephemeral /pt/car and /avaliar-result pages link to the stable
   // /pt/preco and /pt/mercado pages, and follow keeps that link equity flowing.
   const robots = index ? "index,follow" : "noindex,follow";
+  const origin = host ? `https://${host}` : null;
+  const googleCore = googleIndex != null ? googleIndex : googleCorePath(pagePath(canonical, origin));
+  const googlebot = index && googleCoreEnabled() && !googleCore
+    ? `\n<meta name="googlebot" content="noindex,follow">` : "";
 
   // Open Graph + Twitter cards — the growth channel is organic sharing in
   // Facebook groups, Telegram, Reddit, WhatsApp; a link with no preview card
   // gets a fraction of the clicks. Emitted whenever we know the host (all public
   // pages thread it in). og:image falls back to the branded 1200×630 card;
   // /pt/car passes its real cover photo (raster, absolute) instead.
-  const origin = host ? `https://${host}` : null;
   // og:url must identify THIS page. Falling back to the origin root made every
   // shared /pt/car link report the homepage, so Facebook and Telegram attributed
   // the share to "/" instead of the car. Noindex pages have no canonical, hence
@@ -1111,7 +1115,7 @@ export function layout({ title, body, zone, nav, depositCount, index = false, de
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="${robots}">
+<meta name="robots" content="${robots}">${googlebot}
 <meta name="theme-color" content="#177A47">
 <link rel="icon" href="/favicon.ico" sizes="48x48 32x32 16x16">
 <link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96">
@@ -2054,7 +2058,7 @@ export function renderModelPage({ guides = "", rec, slug, liveDeals, siblings, h
                                   competitorKind = "price", comparisons = [],
                                   facets = [], hasDepreciation = false, duels = [],
                                   hasLiquidity = false, hasVender = false,
-                                  provenanceHtml = "", altJson = null }) {
+                                  provenanceHtml = "", altJson = null, googleIndex = null }) {
   const B = escapeHtml(rec.b), M = escapeHtml(rec.m);
   const FM = fmtEur(rec.fm), FL = fmtEur(rec.fl), FH = fmtEur(rec.fh);
   const FRESH = fmtBuilt(builtAt);
@@ -2430,7 +2434,7 @@ export function renderModelPage({ guides = "", rec, slug, liveDeals, siblings, h
   return layout({
     title: `${rec.b} ${rec.m} usado: preço ${FM}${monthTag(builtAt) ? ` em ${monthTag(builtAt)}` : ""} (${rec.n} anúncios)`,
     description: `${rec.b} ${rec.m} usado em Portugal: preço mediano ${FM} (intervalo ${FL}–${FH}), com base em ${rec.n} anúncios ativos no OLX. Preços por ano e avaliação independente grátis.`,
-    canonical, jsonLd, body, zone: "all", nav: "precos", depositCount, index: true, host, altJson,
+    canonical, jsonLd, body, zone: "all", nav: "precos", depositCount, index: true, host, altJson, googleIndex,
   });
 }
 

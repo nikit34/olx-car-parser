@@ -35,6 +35,7 @@
 // GitHub Release and caches it in KV for 15 min. A missing/broken feed renders a
 // degraded banner (no fake data).
 
+import { setGoogleCore, setGoogleCoreModels, googleCoreSlugs, googleCorePath } from "./google-core.js";
 import {
   renderGrid, renderCarPage, renderInfo,
   renderLanding,
@@ -352,6 +353,8 @@ const worker = {
       setVenderWave(env.VENDER_WAVE_MODELS);
       setIntlLocales(env.INTL_LOCALES);
       setIntlWave(env.INTL_WAVE_MODELS);
+      setGoogleCore(env.GOOGLE_CORE);
+      setGoogleCoreModels(env.GOOGLE_CORE_MODELS);
 
       // Internal stlite dashboard + its assets — Basic-Auth gated, fail-closed.
       if (pathname === "/analytics/leads.json") {
@@ -465,6 +468,7 @@ const worker = {
       }
       if (pathname === "/sitemap.xml" && method === "GET") return handleSitemapIndex(request, env, url);
       if (pathname === "/sitemap-moved.xml" && method === "GET") return handleMovedSitemap(request, env, url);
+      if (pathname === "/sitemap-core.xml" && method === "GET") return handleCoreSitemap(request, env, url);
       if (pathname === "/robots.txt" && method === "GET") return handleRobots(request, env, url);
       if (pathname === "/llms.txt" && method === "GET") return handleLlmsTxt(request, env, url);
 
@@ -757,6 +761,7 @@ async function handleModelPage(request, env, url) {
     hasLiquidity: publishedLiquidity(models, slug, rec, builtAt),
     hasVender: publishedVender(models, slug, rec, builtAt),
     duels: duelsFor(models, slug, rec, builtAt).map(d => ({ path: d.path, kind: d.kind })),
+    googleIndex: googleCoreSlugs(models, builtAt).has(slug),
     provenanceHtml: provenance({ n: rec.n, builtAt }),
     altJson: `https://${url.host}/pt/preco/${slug}.json`,
   }));
@@ -1759,6 +1764,13 @@ async function intlMarketIndex(env, url, loc, tail) {
 
 async function intlSitemap(env, url, loc) {
   const base = `https://${url.host}`;
+  const { paths, lm } = await intlSitemapEntries(env, loc);
+  const urls = paths.map(u =>
+    `<url><loc>${base}${u.path}</loc>${lm}<changefreq>${u.freq}</changefreq><priority>${u.prio}</priority></url>`);
+  return urlsetResponse(urls);
+}
+
+async function intlSitemapEntries(env, loc) {
   const mdoc = await getModels(env, loc.country);
   const models = (mdoc && mdoc.models) || null;
   const lastmod = ((mdoc && mdoc.built_at) || "").slice(0, 10);
@@ -1787,18 +1799,12 @@ async function intlSitemap(env, url, loc) {
     }
   }
   const seen = new Set();
-  const urls = paths.filter(u => {
+  const unique = paths.filter(u => {
     if (seen.has(u.path)) return false;
     seen.add(u.path);
     return true;
-  }).map(u =>
-    `<url><loc>${base}${u.path}</loc>${lm}<changefreq>${u.freq}</changefreq><priority>${u.prio}</priority></url>`);
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n`
-    + `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>`;
-  return new Response(xml, {
-    status: 200,
-    headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
   });
+  return { paths: unique, lm };
 }
 
 // Models hub (/pt/precos) — the crawl spine linking every model page.
@@ -1981,6 +1987,27 @@ async function handleSitemap(request, env, url) {
 }
 
 const PT_MOVED_ON = "2026-09-16";
+
+async function handleCoreSitemap(request, env, url) {
+  const base = `https://${url.host}`;
+  const mdoc = await getModels(env);
+  const core = googleCoreSlugs(mdoc && mdoc.models, mdoc && mdoc.built_at);
+  const rows = (await ptSitemapEntries(env, base))
+    .filter(e => googleCorePath(e.path, core))
+    .map(e => e.xml);
+  for (const loc of liveLocales()) {
+    try {
+      const { paths, lm } = await intlSitemapEntries(env, loc);
+      for (const u of paths) {
+        if (!googleCorePath(u.path)) continue;
+        rows.push(`<url><loc>${base}${u.path}</loc>${lm}<changefreq>${u.freq}</changefreq><priority>${u.prio}</priority></url>`);
+      }
+    } catch (err) {
+      console.warn(`core sitemap ${loc.code} error`, err && err.message);
+    }
+  }
+  return urlsetResponse(rows);
+}
 
 async function handleMovedSitemap(request, env, url) {
   const base = `https://${url.host}`;
@@ -2273,6 +2300,7 @@ async function handleRobots(request, env, url) {
     `Sitemap: https://${url.host}${PT_PREFIX}/sitemap.xml`,
     ...liveLocales().map(l => `Sitemap: https://${url.host}${l.prefix}/sitemap.xml`),
     `Sitemap: https://${url.host}/sitemap-moved.xml`,
+    `Sitemap: https://${url.host}/sitemap-core.xml`,
     // Not a search-ranking signal — no engine ranks on it. It is an
     // agent-readiness convenience: a single fetch that tells a tool-using
     // model what this site holds and how to reach it.

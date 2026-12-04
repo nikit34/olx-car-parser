@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import worker from "../../flipper-club/src/index.js";
 import { yearPageYears, liquidityOk, depreciationSlugs, comparePairs, isoWeek, isoWeekStart, missingWeeks, DUELS, isoWeekMonth, monthlyCuts, importSlugs, venderOk, publishedYearPages, yearCarsShard, waveN, setWave, waveSlugs } from "../../flipper-club/src/seo-pages.js";
 import { GUIDES } from "../../flipper-club/src/guides.js";
+import { googleCorePath, googleCoreSlugs } from "../../flipper-club/src/google-core.js";
 
 const HOST = "carsbuyer.org";
 const RELEASE = "https://github.com/nikit34/olx-car-parser/releases/download/latest-data/models.json";
@@ -469,10 +470,70 @@ await check("the root sitemap is an index over the per-market files", async () =
   assert((await pt.text()).includes("<urlset"), "/pt/sitemap.xml is not a urlset");
   const robots = await (await get("/robots.txt")).text();
   const lines = robots.split("\n").filter(l => l.startsWith("Sitemap:"));
-  assert(lines.length === 3 && lines[0] === `Sitemap: https://${HOST}/sitemap.xml`
+  assert(lines.length === 4 && lines[0] === `Sitemap: https://${HOST}/sitemap.xml`
     && lines[1] === `Sitemap: https://${HOST}/pt/sitemap.xml`
-    && lines[2] === `Sitemap: https://${HOST}/sitemap-moved.xml`,
-    `robots should name the index, the Portuguese map and the moved-address map: ${lines.join(" | ")}`);
+    && lines[2] === `Sitemap: https://${HOST}/sitemap-moved.xml`
+    && lines[3] === `Sitemap: https://${HOST}/sitemap-core.xml`,
+    `robots should name the index, the Portuguese map, the moved-address map and the core map: ${lines.join(" | ")}`);
+});
+
+const googlebotMeta = html => /<meta name="googlebot" content="noindex,follow">/.test(html);
+const robotsMeta = html => (html.match(/<meta name="robots" content="([^"]+)">/) || [])[1];
+
+await check("Google sees only the core: every page outside it carries googlebot noindex, Bing keeps index", async () => {
+  const xml = await (await get("/pt/sitemap.xml")).text();
+  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
+  const core = googleCoreSlugs(models, mdoc.built_at);
+  assert(core.size === 20, `core model set has ${core.size} slugs, expected 20`);
+  const wrong = [];
+  let hidden = 0;
+  for (const path of locs) {
+    const r = await get(path);
+    if (r.status !== 200) continue;
+    const html = await r.text();
+    if (robotsMeta(html) !== "index,follow") continue;
+    const expectCore = googleCorePath(path, core);
+    if (googlebotMeta(html) === expectCore) wrong.push(`${path} core=${expectCore}`);
+    if (!expectCore) hidden++;
+  }
+  assert(wrong.length === 0, `${wrong.length} pages disagree with the core rule, e.g. ${wrong.slice(0, 3).join(", ")}`);
+  assert(hidden > locs.length * 0.8, `only ${hidden} of ${locs.length} sitemap pages are hidden from Google`);
+  for (const p of ["/pt", "/pt/avaliar", "/pt/precos", "/pt/isv", "/pt/guias", "/pt/relatorio-valor-venal"]) {
+    const html = await (await get(p)).text();
+    assert(!googlebotMeta(html), `${p} is hidden from Google`);
+  }
+  const top = [...core][0];
+  assert(!googlebotMeta(await (await get(`/pt/preco/${top}`)).text()), `core model ${top} is hidden from Google`);
+  const outside = Object.keys(models).find(sl => !core.has(sl));
+  assert(googlebotMeta(await (await get(`/pt/preco/${outside}`)).text()), `model ${outside} outside the core is open to Google`);
+  console.log(`       (${locs.length - hidden} of ${locs.length} Portuguese sitemap pages open to Google)`);
+});
+
+await check("the core map lists only pages open to Google, all of them 200", async () => {
+  const r = await get("/sitemap-core.xml");
+  assert(r.status === 200, `/sitemap-core.xml → ${r.status}`);
+  const xml = await r.text();
+  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
+  assert(locs.length > 30 && locs.length < 200, `core map holds ${locs.length} URLs`);
+  assert(new Set(locs).size === locs.length, "core map repeats a URL");
+  for (const p of ["/pt", "/pt/avaliar", "/pt/isv", "/pt/relatorio-valor-venal"]) {
+    assert(locs.includes(p), `core map lacks ${p}`);
+  }
+  assert(locs.some(p => p.startsWith("/pt/guias/")), "core map lacks the guides");
+  for (const path of locs) {
+    const page = await get(path);
+    assert(page.status === 200, `${path} → ${page.status}`);
+    const html = await page.text();
+    assert(!googlebotMeta(html), `${path} in the core map is hidden from Google`);
+  }
+});
+
+await check("GOOGLE_CORE=off opens every page to Google again", async () => {
+  const envOff = { ...env, GOOGLE_CORE: "off" };
+  const outside = Object.keys(models).find(sl => !googleCoreSlugs(models, mdoc.built_at).has(sl));
+  const html = await (await worker.fetch(new Request(`https://${HOST}/pt/preco/${outside}`), envOff)).text();
+  assert(robotsMeta(html) === "index,follow" && !googlebotMeta(html), "the switch does not reopen the page");
+  await get("/pt");
 });
 
 await check("the moved-address map lists old root URLs that each 301 to a page in the Portuguese map", async () => {
@@ -562,7 +623,7 @@ await check("robots and llms.txt describe the new surface", async () => {
 await check("with no INTL_LOCALES the Portuguese robots and llms carry nothing extra", async () => {
   const robots = await (await get("/robots.txt")).text();
   const sitemaps = robots.split("\n").filter(l => l.startsWith("Sitemap:"));
-  assert(sitemaps.length === 3 && sitemaps.every(l => !/\/(de|fr|it)\//.test(l)),
+  assert(sitemaps.length === 4 && sitemaps.every(l => !/\/(de|fr|it)\//.test(l)),
     `robots advertises ${sitemaps.length} sitemaps with no locale live: ${sitemaps.join(" | ")}`);
   const llms = await (await get("/llms.txt")).text();
   assert(!/Outros mercados/.test(llms), "llms.txt announces markets that are not live");

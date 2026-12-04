@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import worker from "../../flipper-club/src/index.js";
 import { yearPageYears } from "../../flipper-club/src/seo-pages.js";
+import { googleCorePath } from "../../flipper-club/src/google-core.js";
 import { LOCALES, KEYS, missingKeys, fmtEurL, fmtKmL } from "../../flipper-club/src/i18n.js";
 
 const HOST = "carsbuyer.org";
@@ -663,7 +664,9 @@ await check("robots and llms.txt publish the live locales", async () => {
     `robots leaves the Portuguese sitemap to be discovered through the index: ${sitemaps.join(" | ")}`);
   assert(sitemaps.includes(`Sitemap: https://${HOST}/sitemap-moved.xml`),
     `robots does not name the moved-address map: ${sitemaps.join(" | ")}`);
-  assert(sitemaps.length === 6, `robots advertises ${sitemaps.length} sitemaps, expected the index, four markets and the moved map`);
+  assert(sitemaps.includes(`Sitemap: https://${HOST}/sitemap-core.xml`),
+    `robots does not name the core map: ${sitemaps.join(" | ")}`);
+  assert(sitemaps.length === 7, `robots advertises ${sitemaps.length} sitemaps, expected the index, four markets, the moved map and the core map`);
   const index = await body("/sitemap.xml");
   const children = [...index.matchAll(/<sitemap><loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
   assert(children[0] === "/pt/sitemap.xml", `the index does not lead with Portuguese: ${children[0]}`);
@@ -709,9 +712,10 @@ await check("with INTL_LOCALES unset the locale prefixes do not exist", async ()
   }
   const robots = await body("/robots.txt", envOff);
   const sitemaps = robots.split("\n").filter(l => l.startsWith("Sitemap:"));
-  assert(sitemaps.length === 3 && sitemaps[0] === `Sitemap: https://${HOST}/sitemap.xml`
+  assert(sitemaps.length === 4 && sitemaps[0] === `Sitemap: https://${HOST}/sitemap.xml`
     && sitemaps[1] === `Sitemap: https://${HOST}/pt/sitemap.xml`
-    && sitemaps[2] === `Sitemap: https://${HOST}/sitemap-moved.xml`,
+    && sitemaps[2] === `Sitemap: https://${HOST}/sitemap-moved.xml`
+    && sitemaps[3] === `Sitemap: https://${HOST}/sitemap-core.xml`,
     `robots has ${sitemaps.length} Sitemap lines with no locales live: ${sitemaps.join(" | ")}`);
   const index = await body("/sitemap.xml", envOff);
   const children = [...index.matchAll(/<sitemap><loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
@@ -1019,6 +1023,30 @@ await check("an intl wave gates the router, the sitemap and the on-page links to
     `the JSON twin blames "${hidden && hidden.page_absent_because}" for a year the wave is holding back`);
   assert(feed.by_year.some(c => c.year === outYear && c.sample_size),
     "the JSON twin dropped the year numbers along with the page");
+});
+
+await check("de/fr/it open to Google only their hubs, guides and regions", async () => {
+  const xml = await body("/de/sitemap.xml");
+  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
+  const wrong = [];
+  let open = 0;
+  for (const path of locs) {
+    const r = await get(path);
+    if (r.status !== 200) continue;
+    const html = await r.text();
+    if (!html.includes('<meta name="robots" content="index,follow">')) continue;
+    const hidden = html.includes('<meta name="googlebot" content="noindex,follow">');
+    if (hidden === googleCorePath(path)) wrong.push(path);
+    if (!hidden) open++;
+  }
+  assert(wrong.length === 0, `${wrong.length} de pages disagree with the core rule, e.g. ${wrong.slice(0, 3).join(", ")}`);
+  assert(open > 5 && open < locs.length / 2, `${open} of ${locs.length} de pages open to Google`);
+  const core = await body("/sitemap-core.xml");
+  for (const p of ["/de", "/de/bewerten", "/fr", "/it"]) {
+    assert(core.includes(`<loc>https://${HOST}${p}</loc>`), `core map lacks ${p}`);
+  }
+  assert(!/\/de\/preis\/[^<]+<\/loc>/.test(core), "core map lists a German model page");
+  console.log(`       (${open} of ${locs.length} de sitemap pages open to Google)`);
 });
 
 console.log(failures ? `\n${failures} check(s) FAILED` : "\nall intl checks passed");
