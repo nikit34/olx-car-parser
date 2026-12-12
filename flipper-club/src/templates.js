@@ -713,6 +713,27 @@ background-attachment:local,local,scroll,scroll;}
 
 const PAGE_SCRIPT = `
 (function(){
+  document.querySelectorAll('[data-copy-letter]').forEach(function(button){
+    var id=button.getAttribute('data-copy-letter');
+    var letter=document.getElementById(id);
+    var status=document.getElementById(id+'-status');
+    if(!letter||!status){return;}
+    button.parentElement.hidden=false;
+    button.addEventListener('click',async function(){
+      try{
+        await navigator.clipboard.writeText(letter.textContent.trim());
+        status.textContent='Copiado.';
+      }catch(e){
+        var selection=window.getSelection();
+        if(!selection){status.textContent='Podes copiar o texto abaixo.';return;}
+        var range=document.createRange();
+        range.selectNodeContents(letter);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        status.textContent='Texto selecionado. Copia-o para a tua mensagem.';
+      }
+    });
+  });
   // Each cell carries its column header so phones can show a label beside every
   // value. Long tables keep the scroller: stacked, they run tens of thousands
   // of pixels. Without JS every table stays a scroller.
@@ -1221,6 +1242,7 @@ export function renderLanding({ stats, featured, depositCount, host, corpus = nu
         </div>
         <a class="btn-dark" href="/pt/avaliar" style="font-size:15px;padding:14px 26px;">Avaliar o meu carro&nbsp;&nbsp;→</a>
       </div>
+      <p class="note" style="margin-top:16px;">Recebeste uma proposta por perda total? <a href="/pt/guias/perda-total-contestar-valor-venal" style="color:#177A47;font-weight:600;">Vê como contestar o valor venal</a> ou <a href="/pt/relatorio-valor-venal" style="color:#177A47;font-weight:600;"${analyticsClick("report_cta", { click_source: "home", market: "pt" })}>verifica se há anúncios à data do acidente</a>.</p>
     </section>
 
     <section class="section" style="padding:24px 22px 70px;">

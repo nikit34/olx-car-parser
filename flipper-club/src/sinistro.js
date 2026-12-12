@@ -3,6 +3,7 @@ import { crumbs, breadcrumbLd } from "./seo-pages.js";
 
 export const REPORT_PATH = "/relatorio-valor-venal";
 export const REPORT_PRICE_EUR = 75;
+export const REPORT_UPDATED = "2026-12-12";
 export const REPORT_DATA_SINCE = "2026-03-27";
 export const REPORT_LEAD_TTL_SEC = 180 * 24 * 3600;
 export const REPORT_SAMPLE_TOKEN = "bc7c53fb390f5195a858b42ba5371004";
@@ -142,7 +143,7 @@ function orderForm({ values = {}, errors = [], today }) {
           <input type="checkbox" name="consentimento" value="1" required style="margin-top:3px;">
           <span>Aceito que o Carsbuyer guarde estes dados até 180 dias para responder ao pedido e preparar o relatório. Ver <a href="/pt/privacidade">privacidade</a>.</span>
         </label>
-        <button type="submit" class="btn-dark" style="width:100%;padding:13px 18px;font-size:15.5px;border:0;cursor:pointer;">Verificar grátis se há dados&nbsp;&nbsp;→</button>
+        <button type="submit" class="btn-dark" style="width:100%;padding:13px 18px;font-size:15.5px;border:0;cursor:pointer;">Verificar grátis se há anúncios&nbsp;&nbsp;→</button>
         <p style="font-size:12.5px;color:#5B606B;margin:10px 0 0;line-height:1.45;">Não pagas nada agora. Primeiro confirmamos por email quantos anúncios comparáveis existem nessa data. Só depois, se quiseres, enviamos o link de pagamento.</p>
       </form>`;
 }
@@ -160,7 +161,11 @@ export function renderReportOffer({ host, depositCount = null, today, values = {
       <h1 class="fc-h1">Recebeste uma proposta de indemnização por perda total?</h1>
       <p class="fc-p">Vê quanto pediam por carros como o teu na data do acidente. Se precisares de responder à seguradora, podes juntar um relatório com os anúncios comparáveis do OLX e do Standvirtual e um modelo de carta.</p>
       <p class="fc-p"><b>Verificação gratuita em 1 dia útil.</b> Se houver dados e quiseres avançar, o relatório custa <b>${REPORT_PRICE_EUR} €</b>, com fatura-recibo. Recebes o PDF em 2 dias úteis após o pagamento.</p>
-      <p class="fc-p"><a href="/relatorio/${REPORT_SAMPLE_TOKEN}" rel="nofollow">Vê um relatório de exemplo</a> com 23 carros comparáveis a um Volkswagen Golf VII em 15/10/2026.</p>
+      ${sent ? "" : `<div class="side-card">
+        <div class="panel-title">Exemplo de relatório · Volkswagen Golf VII 1.6 TDI</div>
+        <p class="fc-p">À data de <time datetime="2026-10-15">15/10/2026</time>, encontrámos <b>23 carros comparáveis</b> em 27 anúncios. Os preços pedidos iam de <b>8 000 € a 15 000 €</b>, com mediana de <b>9 500 €</b>.</p>
+        <p class="fc-p"><a href="/relatorio/${REPORT_SAMPLE_TOKEN}" rel="nofollow">Ver os anúncios, as fontes e os critérios de comparação</a></p>
+      </div>`}
       ${done}
 
       <h2 class="fc-h2">O que vem no relatório</h2>

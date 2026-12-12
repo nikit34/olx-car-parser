@@ -63,7 +63,7 @@ import {
   DUELS, duel, duelByPath, duelJson, duelSlugs, duelsFor, publishedDuel,
   renderDuelPage, renderDuelHub, yearCarsShard,
 } from "./seo-pages.js";
-import { GUIDES, GUIDES_UPDATED, guideBySlug, guideBlock, renderGuide, renderGuidesHub } from "./guides.js";
+import { GUIDES, GUIDES_UPDATED, GUIDES_HUB_UPDATED, guideBySlug, guideBlock, renderGuide, renderGuidesHub } from "./guides.js";
 import {
   setIntlLocales, intlLocales, liveLocales, localeForPath, href as ihref,
   parseAs24Id, valuationKey, t as it, setSlugMarkets,
@@ -82,7 +82,7 @@ import { intlModelCurveLinks } from "./intl-curves.js";
 import "./intl-compare.js";
 import "./intl-guides.js";
 import { handleReport, isReportPath } from "./reports.js";
-import { REPORT_PATH, REPORT_LEAD_TTL_SEC, reportAttribution, renderReportOffer, parseReportOrder } from "./sinistro.js";
+import { REPORT_PATH, REPORT_UPDATED, REPORT_LEAD_TTL_SEC, reportAttribution, renderReportOffer, parseReportOrder } from "./sinistro.js";
 
 const ZONES = ["norte", "centro", "sul", "all"];
 
@@ -1896,7 +1896,13 @@ async function ptSitemapEntries(env, base) {
   add("/pt/metodologia", "monthly", "0.6");
   add("/pt/sobre", "monthly", "0.6");
   add("/pt/isv", "monthly", "0.6");
-  add(`/pt${REPORT_PATH}`, "monthly", "0.7");
+  add(`/pt${REPORT_PATH}`, "monthly", "0.7", REPORT_UPDATED);
+  add("/pt/guias", "monthly", "0.6", GUIDES_HUB_UPDATED);
+  for (const g of GUIDES) {
+    if (models || g.audience === "sinistro") {
+      add(`/pt/guias/${g.slug}`, "monthly", "0.6", g.updated || GUIDES_UPDATED);
+    }
+  }
   // Consent banner links here, so it has to be crawlable and listed.
   add("/pt/privacidade", "yearly", "0.2", null);
 
@@ -1908,8 +1914,6 @@ async function ptSitemapEntries(env, base) {
     }
     add("/pt/liquidez", "weekly", "0.7");
     add("/pt/vender", "weekly", "0.7");
-    add("/pt/guias", "monthly", "0.6");
-    for (const g of GUIDES) add(`/pt/guias/${g.slug}`, "monthly", "0.6", g.updated || GUIDES_UPDATED);
     add("/pt/sobrevalorizados", "weekly", "0.6");
 
     for (const [slug, rec] of Object.entries(models)) {
@@ -2827,8 +2831,13 @@ async function handleVenderPage(request, env, url) {
 }
 
 async function handleGuidesHub(request, env, url) {
-  return withModels(request, env, url, ({ builtAt, depositCount, stats, market }) =>
-    publicHtml(renderGuidesHub({ market, stats, host: url.host, depositCount, builtAt })));
+  const mdoc = await getModels(env);
+  const models = mdoc?.models;
+  const builtAt = mdoc?.built_at;
+  const stats = models ? corpusStats(models, builtAt) : null;
+  return publicHtml(renderGuidesHub({
+    market: mdoc?.lqm, stats, host: url.host, depositCount: null, builtAt, claimsOnly: !models,
+  }));
 }
 
 async function handleGuide(request, env, url) {
@@ -2838,6 +2847,9 @@ async function handleGuide(request, env, url) {
   } catch (_) { return notFoundPage(request, env, url); }
   const guide = guideBySlug(slug);
   if (!guide) return notFoundPage(request, env, url);
+  if (guide.audience === "sinistro") {
+    return publicHtml(renderGuide({ guide, host: url.host, depositCount: null }));
+  }
   return withModels(request, env, url, ({ models, builtAt, depositCount, stats, market }) =>
     publicHtml(renderGuide({ guide, models, market, stats, host: url.host, depositCount, builtAt })));
 }

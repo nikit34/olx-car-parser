@@ -1,5 +1,6 @@
-import { layout, escapeHtml, fmtEur, fmtNum, sellerHelpBlock } from "./templates.js";
+import { layout, escapeHtml, fmtEur, fmtNum, sellerHelpBlock, analyticsClick } from "./templates.js";
 import { crumbs, breadcrumbLd, faqLd, provenance } from "./seo-pages.js";
+import { REPORT_PATH, REPORT_SAMPLE_TOKEN } from "./sinistro.js";
 
 const UPDATED = "2026-09-04";
 export const GUIDES_UPDATED = UPDATED;
@@ -43,6 +44,7 @@ const SRC = {
   fgaMatricula: ["Verificar matrícula: o carro tem seguro? (FGA)", "https://www.fga.asf.com.pt/pt/verificar-matr%c3%adcula"],
   decoCarroUsado: ["Carro usado: cuidados na compra (DECO PROteste)", "https://www.deco.proteste.pt/auto/automoveis/dicas/carro-usado-cuidados-na-compra"],
   dl291: ["Decreto-Lei n.º 291/2007, legislação consolidada, artigos 36.º a 43.º (ASF, PDF)", "https://www.asf.com.pt/documents/114053/114086/DecretoLein2912007de21deAgosto.pdf/2942a825-325d-f603-97e4-a609c29a3e98"],
+  art41: ["Artigo 41.º em vigor — perda total (Diário da República)", "https://diariodarepublica.pt/dr/legislacao-consolidada/decreto-lei/2007-34563475-44933975"],
   cimpasCustos: ["Custos da mediação e da arbitragem (CIMPAS)", "https://www.cimpas.pt/pt/custos-2"],
   cimpasReg: ["Regulamento do CIMPAS (PDF)", "https://www.cimpas.pt/files/files/novo%20regulamento%2012-01-2023%20%28minimizada%29.pdf"],
 };
@@ -82,12 +84,26 @@ export const GUIDES = [
   {
     slug: "perda-total-contestar-valor-venal",
     audience: "sinistro",
-    updated: "2026-11-30",
+    reportInBody: true,
+    published: "2026-11-14",
+    updated: "2026-12-12",
     title: "Perda total: como contestar o valor venal proposto pela seguradora",
     h1: "Perda total: como contestar o valor venal da seguradora",
-    description: "Como a seguradora calcula o valor venal numa perda total, o que tens de provar para pedir mais, como os tribunais trataram anúncios de carros semelhantes e os passos para contestar, com fontes.",
+    description: "Recebeste uma proposta de perda total e achas o valor baixo? Confere o valor venal e o salvado, reúne anúncios da data do acidente e vê como responder à seguradora.",
     body: () => `
-      <p class="fc-p">Quando a reparação do carro, somada ao valor do salvado, ultrapassa uma parte do seu valor antes do acidente, a seguradora declara perda total e propõe pagar o valor venal, isto é, quanto valia o carro antes do sinistro. Segundo a DECO, o limite é 100% desse valor para carros com menos de 2 anos e 120% para os mais antigos. Se ficares com o salvado, o valor dele é descontado.</p>
+      <p class="fc-p">Recebeste uma proposta de perda total e o valor parece baixo? Começa por identificar três números na carta da seguradora. Se o processo for regularizado pelo seguro obrigatório de responsabilidade civil, o valor venal corresponde ao custo de substituir o carro por um equivalente imediatamente antes do acidente. Se acionaste a tua cobertura de danos próprios, começa pelo valor seguro e pelas regras da tua apólice.</p>
+      <h2 class="fc-h2">Que valor da proposta devo comparar?</h2>
+      <p class="fc-p">Exemplo de uma proposta em que o proprietário fica com o carro acidentado.</p>
+      <div class="fc-scroll"><table class="fc-tbl">
+        <thead><tr><th>Na proposta</th><th>Exemplo</th><th>O que significa</th></tr></thead>
+        <tbody>
+          <tr><td>Valor venal</td><td>6 000 €</td><td>Valor atribuído ao carro antes do acidente.</td></tr>
+          <tr><td>Valor do salvado</td><td>1 500 €</td><td>Valor atribuído ao carro acidentado.</td></tr>
+          <tr><td>Indemnização proposta</td><td>4 500 €</td><td>Resultado de deduzir 1 500 € aos 6 000 € se ficares com o salvado.</td></tr>
+        </tbody>
+      </table></div>
+      <p class="fc-p">Usa os <b>6 000 € de valor venal</b> para comparar com os preços pedidos por carros equivalentes à data do acidente. Se discordares do preço atribuído ao salvado, identifica essa parcela à parte na resposta.</p>
+      ${claimHelpBlock("perda-total-contestar-valor-venal")}
       <p class="fc-p">Se a proposta te parece baixa, podes contestá-la. Mas atenção: num acórdão de 2024, a Relação do Porto lembrou que é ao lesado que cabe provar que o valor de substituição é maior do que o indicado pela seguradora.</p>
       <h2 class="fc-h2">Como a seguradora chega ao valor</h2>
       <p class="fc-p">Normalmente a partir de tabelas de referência como a Eurotax ou a Audatex. A DECO lembra que a seguradora deve justificar e demonstrar por escrito os cálculos em que se baseia. É por aí que começa qualquer contestação.</p>
@@ -97,28 +113,21 @@ export const GUIDES = [
         <li class="fc-li"><b>Não aceites a proposta por escrito</b> enquanto não tiveres decidido se a contestas.</li>
         <li class="fc-li"><b>Reúne anúncios de carros iguais à venda na data do acidente</b>: mesmo modelo, motor, ano e quilometragem parecida. Anúncios de hoje valem menos, porque o mercado muda e o tribunal pode desvalorizá-los.</li>
         <li class="fc-li"><b>Se o valor em causa for alto, pede uma peritagem independente.</b> A GEPSA, por exemplo, publica contra-peritagens a partir de 150 € mais IVA.</li>
-        <li class="fc-li"><b>Responde à seguradora por escrito</b>, com o valor que pedes e os documentos que o sustentam.</li>
+        <li class="fc-li"><b>Responde à seguradora por escrito</b>, com o valor que pedes e os documentos que o sustentam. Usa o <a href="/pt/guias/carta-seguradora-contestar-perda-total#modelo-carta">modelo de carta para contestar a proposta</a>.</li>
         <li class="fc-li"><b>Sem acordo</b>, a DECO aponta a reclamação à própria seguradora e à ASF, o CIMPAS, os julgados de paz e o tribunal.</li>
       </ol>
       <h2 class="fc-h2">Os anúncios contam como prova?</h2>
       <p class="fc-p">Contam, mas com desconto. No acórdão do Supremo Tribunal de Justiça de 2018, um anúncio do Standvirtual entrou nos factos provados ao lado de uma peritagem e da tabela Eurotax, e o valor fixado foi o do anúncio. Na Relação do Porto, em 2024, o tribunal usou anúncios do Standvirtual e do Autouncle para fixar o valor, mas chamou aos preços pedidos «normalmente sobrevalorizados», e esses anúncios foram vistos um ano depois do acidente. Na Relação de Guimarães, em 2017, dois anúncios não chegaram para afastar a tabela Eurotax da seguradora sem uma peritagem.</p>
       <p class="fc-p">Daí três regras práticas: anúncios da data do sinistro e não de hoje, muitos anúncios e não dois, e uma peritagem quando a diferença justifica o custo.</p>
-      <h2 class="fc-h2">O problema é que os anúncios dessa data já desapareceram</h2>
-      <p class="fc-p">Quando chega a proposta da seguradora, semanas depois do acidente, os anúncios desse dia já saíram do OLX e do Standvirtual. O Carsbuyer guarda os anúncios de carros usados destes dois sites desde março de 2026, com as datas em que os vimos e os preços pedidos. Com isso fazemos um <a href="/pt/relatorio-valor-venal">relatório datado com os anúncios comparáveis à data do teu sinistro</a>, com duplicados entre sites removidos, mediana, intervalo, limitações escritas e um modelo de carta à seguradora já preenchido. Não é uma peritagem nem aconselhamento jurídico: é o levantamento de mercado que podes juntar à tua contestação, sozinho ou com uma peritagem.</p>
-      <h2 class="fc-h2">Outros guias sobre perda total</h2>
-      <ul class="fc-ul">
-        <li class="fc-li"><a href="/pt/guias/quando-e-perda-total">Quando há perda total: a regra dos 100% e dos 120% com contas</a></li>
-        <li class="fc-li"><a href="/pt/guias/salvado-perda-total">Salvado: ficar com o carro ou entregá-lo à seguradora</a></li>
-        <li class="fc-li"><a href="/pt/guias/prazos-seguradora-sinistro-automovel">Prazos da seguradora, carro de substituição e onde reclamar</a></li>
-        <li class="fc-li"><a href="/pt/guias/carta-seguradora-contestar-perda-total">Modelo de carta para contestar a proposta</a></li>
-      </ul>`,
+      <h2 class="fc-h2">Como encontrar anúncios da data do acidente</h2>
+      <p class="fc-p">Alguns anúncios deixam de estar disponíveis entretanto. O Carsbuyer guarda dados do OLX e do Standvirtual desde 27/03/2026, com os preços pedidos e as datas de recolha. O <a href="/relatorio/${REPORT_SAMPLE_TOKEN}" rel="nofollow">relatório público de exemplo</a> mostra 23 Volkswagen Golf VII comparáveis anunciados a 15/10/2026. A mediana dos preços pedidos foi de 9 500 €. Podes consultar a lista de carros, as fontes, os duplicados removidos e as limitações da recolha.</p>`,
     faq: [
       ["O que é o valor venal numa perda total?", "É o valor do carro imediatamente antes do acidente, isto é, quanto custaria comprar um carro equivalente nessa data. Se ficares com o salvado, o valor dele é descontado da indemnização."],
       ["Quem tem de provar que o carro valia mais?", "O lesado. Num acórdão de 2024, a Relação do Porto lembrou que cabe ao lesado provar que o valor de substituição é maior do que o indicado pela seguradora."],
       ["Anúncios do OLX e do Standvirtual servem de prova?", "Servem como elemento de prova e aparecem em vários acórdãos, mas os tribunais descontam-nos por serem preços pedidos e, sozinhos e em pequeno número, podem não chegar contra uma tabela como a Eurotax. Ajuda que sejam da data do acidente, que sejam muitos e que venham acompanhados de uma peritagem quando o valor em causa é alto."],
       ["Quanto custa contestar?", "Pedir o cálculo à seguradora e responder por escrito não custa nada. Uma contra-peritagem independente custa, por exemplo, a partir de 150 € mais IVA na GEPSA. O relatório de anúncios da data do sinistro do Carsbuyer custa 75 € com fatura-recibo."],
     ],
-    sources: ["decoPerdaTotal", "trp2024", "stj2018", "trg2017", "gepsa"],
+    sources: ["art41", "decoPerdaTotal", "trp2024", "stj2018", "trg2017", "gepsa"],
   },
   {
     slug: "quando-e-perda-total",
@@ -253,7 +262,9 @@ export const GUIDES = [
   {
     slug: "carta-seguradora-contestar-perda-total",
     audience: "sinistro",
-    updated: "2026-11-30",
+    reportInBody: true,
+    published: "2026-11-30",
+    updated: "2026-12-12",
     title: "Carta à seguradora para contestar a perda total: modelo para copiar",
     h1: "Modelo de carta para contestar a proposta de perda total",
     description: "Modelo gratuito de carta à seguradora para recusar o valor venal proposto numa perda total, pedir os cálculos e o comprador do salvado e apresentar o valor de substituição com provas, com os artigos da lei.",
@@ -265,8 +276,22 @@ export const GUIDES = [
         <li class="fc-li">Junta as provas do valor de substituição. Anúncios de carros equivalentes à venda na data do acidente pesam mais do que anúncios de hoje, e uma peritagem independente ajuda quando a diferença é grande. Os detalhes estão no guia <a href="/pt/guias/perda-total-contestar-valor-venal">como contestar o valor venal</a>.</li>
         <li class="fc-li">Envia por email e guarda a prova do envio, ou por carta registada com aviso de receção, que prova a data em que a seguradora a recebeu.</li>
       </ul>
-      <h2 class="fc-h2">Modelo de carta</h2>
-      <div class="side-card" style="white-space:pre-wrap;font-size:14px;line-height:1.6;">[Nome]
+      <details class="indep-note" style="margin:12px 0;">
+        <summary>Pedir o cálculo antes de apresentar um valor alternativo</summary>
+        <p>Usa este pedido curto se ainda estás a reunir os documentos ou os anúncios.</p>
+        <div hidden><button class="btn-outline" type="button" data-copy-letter="pedido-valor-venal">Copiar o pedido</button> <span role="status" id="pedido-valor-venal-status"></span></div>
+        <div id="pedido-valor-venal" class="side-card" style="margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6;">Assunto: Pedido dos elementos da proposta de perda total — sinistro [número]
+
+Exmos. Senhores,
+
+Recebi a proposta de indemnização de [data] para a viatura [matrícula]. Para a poder analisar, peço por escrito o cálculo e as fontes do valor venal, a versão e a quilometragem consideradas, a estimativa do salvado e a identificação de quem se propõe adquiri-lo. Peço também uma cópia do relatório de peritagem.
+
+Com os melhores cumprimentos,
+[Nome]</div>
+      </details>
+      <h2 class="fc-h2" id="modelo-carta">Modelo de carta</h2>
+      <div hidden style="margin-bottom:8px;"><button class="btn-outline" type="button" data-copy-letter="carta-perda-total">Copiar a carta</button> <span role="status" id="carta-perda-total-status"></span></div>
+      <div id="carta-perda-total" class="side-card" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6;">[Nome]
 [Morada]
 [Email e telefone]
 
@@ -300,6 +325,7 @@ Com os melhores cumprimentos,
 [Nome]
 
 Anexos: [lista dos documentos que juntas]</div>
+      ${claimHelpBlock("carta-seguradora-contestar-perda-total")}
       <h2 class="fc-h2">Depois de enviar</h2>
       <p class="fc-p">Não assines a aceitação da proposta enquanto a contestação estiver em curso. Se a seguradora não responder ou mantiver o valor sem os elementos que pediste, os prazos que tem de cumprir e onde reclamar estão no guia <a href="/pt/guias/prazos-seguradora-sinistro-automovel">prazos da seguradora num sinistro</a>.</p>`,
     faq: [
@@ -307,7 +333,7 @@ Anexos: [lista dos documentos que juntas]</div>
       ["Que provas devo juntar à carta?", "Anúncios de carros equivalentes à venda na data do acidente, com o mesmo modelo, motor, ano e quilometragem parecida, e uma peritagem independente quando a diferença o justifica. Os tribunais descontam os anúncios por serem preços pedidos, por isso ajuda que sejam muitos e da data certa."],
       ["Esta carta serve para o seguro de danos próprios?", "A carta cita o regime do seguro obrigatório de responsabilidade civil, que se aplica quando paga a seguradora de quem causou o acidente. Num sinistro pago pela tua cobertura de danos próprios, adapta os argumentos às condições da tua apólice."],
     ],
-    sources: ["dl291", "trp2024", "stj2018", "decoPerdaTotal"],
+    sources: ["art41", "dl291", "trp2024", "stj2018", "decoPerdaTotal"],
   },
   {
     slug: "documentos-para-vender-carro",
@@ -757,15 +783,16 @@ function buyerHelpBlock() {
     </div>`;
 }
 
-function claimHelpBlock() {
+function claimHelpBlock(slug) {
   return `
     <div class="exclusive" style="background:#F4F5F7;border:1px solid #E3E5E9;align-items:flex-start;">
-      <span class="x" style="color:#5B606B;"><b style="color:#16181D;">Precisas dos anúncios da data do teu sinistro?</b> Diz-nos o carro e a data, e confirmamos de graça quantos anúncios comparáveis existem antes de pagares. <a href="/pt/relatorio-valor-venal" style="color:#177A47;font-weight:600;">Pedir o relatório&nbsp;→</a></span>
+      <span class="x" style="color:#5B606B;">Diz-nos o carro e a data. Num dia útil confirmamos quantos anúncios comparáveis encontrámos. <a href="/pt${REPORT_PATH}#pedido" style="color:#177A47;font-weight:600;"${analyticsClick("report_cta", { click_source: slug, market: "pt" })}>Verificar grátis se há anúncios à data do acidente&nbsp;→</a></span>
     </div>`;
 }
 
 function guideNav(current) {
-  return GUIDES.filter(g => g.slug !== current).map(g => `<li class="fc-li"><a href="/pt/guias/${g.slug}">${escapeHtml(g.title)}</a></li>`).join("");
+  return GUIDES.filter(g => g.slug !== current.slug && (current.audience !== "sinistro" || g.audience === "sinistro"))
+    .map(g => `<li class="fc-li"><a href="/pt/guias/${g.slug}">${escapeHtml(g.title)}</a></li>`).join("");
 }
 
 function sourcesBlock(keys) {
@@ -788,12 +815,12 @@ export function renderGuide({ guide, models, market, stats, host, depositCount, 
       ${faq.map(([q, a]) => `<details class="indep-note" style="margin:0 0 8px;"><summary>${escapeHtml(q)}</summary><p style="margin:8px 0 0;">${escapeHtml(a)}</p></details>`).join("")}
       ${sourcesBlock(guide.sources)}
     </section>
-    <section class="section" style="padding:0 22px;max-width:680px;margin:0 auto;">
-      ${claim ? claimHelpBlock() : buyer ? buyerHelpBlock() : sellerHelpBlock({ slug: "", name: "", year: null, median: null, heading: "Vais vender o teu carro?" })}
-    </section>
+    ${guide.reportInBody ? "" : `<section class="section" style="padding:0 22px;max-width:680px;margin:0 auto;">
+      ${claim ? claimHelpBlock(guide.slug) : buyer ? buyerHelpBlock() : sellerHelpBlock({ slug: "", name: "", year: null, median: null, heading: "Vais vender o teu carro?" })}
+    </section>`}
     <section class="section fc-wrap" style="padding-bottom:70px;">
-      <h2 class="fc-h2">Outros guias</h2>
-      <ul class="fc-ul">${guideNav(guide.slug)}</ul>
+      <h2 class="fc-h2">${claim ? "Outros guias sobre perda total" : "Outros guias"}</h2>
+      <ul class="fc-ul">${guideNav(guide)}</ul>
       <p class="fc-p"><a href="/pt/vender">Quanto pedir por modelo</a> · <a href="/pt/avaliar">Avaliar o meu carro</a> · <a href="/pt/guias">Todos os guias</a></p>
     </section>`;
   return layout({
@@ -806,7 +833,7 @@ export function renderGuide({ guide, models, market, stats, host, depositCount, 
         {
           "@type": "Article", "url": canonical, "inLanguage": "pt-PT",
           "headline": guide.title, "description": guide.description,
-          "datePublished": guide.updated || UPDATED, "dateModified": guide.updated || UPDATED,
+          "datePublished": guide.published || guide.updated || UPDATED, "dateModified": guide.updated || UPDATED,
           "author": { "@type": "Organization", "name": "Carsbuyer", "url": `https://${host}/` },
           "publisher": { "@type": "Organization", "name": "Carsbuyer", "url": `https://${host}/` },
           "mainEntityOfPage": canonical,
@@ -818,27 +845,36 @@ export function renderGuide({ guide, models, market, stats, host, depositCount, 
   });
 }
 
-export function renderGuidesHub({ market, stats, host, depositCount, builtAt }) {
+export const GUIDES_HUB_UPDATED = "2026-12-12";
+
+export function renderGuidesHub({ market, stats, host, depositCount, builtAt, claimsOnly = false }) {
   const canonical = `https://${host}/pt/guias`;
-  const items = GUIDES.map(g => `<li class="fc-li"><a href="/pt/guias/${g.slug}"><b>${escapeHtml(g.title)}</b></a><br>${escapeHtml(g.description)}</li>`).join("");
+  const title = "Guias do automóvel em Portugal: compra, venda e perda total";
+  const description = "Guias para comprar ou vender um carro usado e para responder a uma proposta de perda total. Documentos, valor venal, salvado e um modelo de carta à seguradora.";
+  const guideItem = g => `<li class="fc-li"><a href="/pt/guias/${g.slug}"><b>${escapeHtml(g.title)}</b></a><br>${escapeHtml(g.description)}</li>`;
+  const claims = GUIDES.filter(g => g.audience === "sinistro").map(guideItem).join("");
+  const otherGuides = claimsOnly ? "" : GUIDES.filter(g => g.audience !== "sinistro").map(guideItem).join("");
   const body = crumbs([{ name: "Início", href: "/pt" }, { name: "Guias" }]) + `
     <section class="section fc-wrap" style="padding-top:16px;">
-      <h1 class="fc-h1">Guias para comprar e vender um carro usado em Portugal</h1>
-      <p class="fc-p">O que é preciso saber dos dois lados do negócio: o que verificar antes de comprar, quanto pedir e em quantos dias vende, vender a um stand ou por conta própria, documentos, registo de propriedade, crédito e reserva, carros importados, burlas, o que fazer depois da venda e como lidar com a seguradora numa perda total. Escritos a partir das páginas oficiais do IRN, do gov.pt, da Autoridade Tributária e do Diário da República, com os números do nosso acompanhamento do mercado.</p>
+      <h1 class="fc-h1">${title}</h1>
+      <h2 class="fc-h2" id="perda-total">Perda total e indemnização</h2>
+      <p class="fc-p">Recebeste uma proposta da seguradora? Vê como conferir o valor venal, responder por escrito ou <a href="/pt${REPORT_PATH}">pedir um relatório com anúncios à data do acidente</a>.</p>
+      <ul class="fc-ul">${claims}</ul>
+      ${otherGuides ? `<h2 class="fc-h2">Comprar e vender um carro usado</h2>
+      <ul class="fc-ul">${otherGuides}</ul>` : ""}
       ${market && market.s30 != null ? `<p class="fc-p">${marketLine(market)}</p>` : ""}
-      <ul class="fc-ul">${items}</ul>
       ${stats && stats.listings ? provenance({ n: stats.listings, builtAt, measure: "Preço pedido em anúncios ativos (mediana e P25-P75); dias até sair do anúncio" }) : ""}
       <p class="fc-p" style="margin-top:18px;"><a href="/pt/vender">Quanto pedir por modelo</a> · <a href="/pt/avaliar">Avaliar o meu carro</a> · <a href="/pt/liquidez">Tempo de venda</a></p>
     </section>
     <div style="height:60px;"></div>`;
   return layout({
-    title: "Guias para comprar e vender um carro usado em Portugal",
-    description: "O que verificar antes de comprar, quanto pedir e em quantos dias vende, vender a um stand ou por conta própria, documentos, registo de propriedade, carros importados e burlas. Com os números do mercado.",
+    title,
+    description,
     canonical, body, zone: "all", nav: "avaliar", depositCount, index: true, host,
     jsonLd: {
       "@context": "https://schema.org",
       "@graph": [
-        { "@type": "CollectionPage", "url": canonical, "inLanguage": "pt-PT", "name": "Guias para vender um carro usado em Portugal" },
+        { "@type": "CollectionPage", "url": canonical, "inLanguage": "pt-PT", "name": title },
         breadcrumbLd(host, [{ name: "Início", href: "/pt" }, { name: "Guias" }]),
       ],
     },

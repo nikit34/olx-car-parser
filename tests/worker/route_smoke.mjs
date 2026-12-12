@@ -15,6 +15,7 @@ import worker from "../../flipper-club/src/index.js";
 import { yearPageYears, liquidityOk, depreciationSlugs, comparePairs, isoWeek, isoWeekStart, missingWeeks, DUELS, isoWeekMonth, monthlyCuts, importSlugs, venderOk, publishedYearPages, yearCarsShard, waveN, setWave, waveSlugs } from "../../flipper-club/src/seo-pages.js";
 import { GUIDES } from "../../flipper-club/src/guides.js";
 import { googleCorePath, googleCoreSlugs } from "../../flipper-club/src/google-core.js";
+import { REPORT_PATH, REPORT_UPDATED } from "../../flipper-club/src/sinistro.js";
 
 const HOST = "carsbuyer.org";
 const RELEASE = "https://github.com/nikit34/olx-car-parser/releases/download/latest-data/models.json";
@@ -1375,6 +1376,34 @@ await check("seller guides resolve and are listed in the sitemap", async () => {
   assert(miss.status === 404, `unknown guide → ${miss.status}`);
   const sm = await (await get("/pt/sitemap.xml")).text();
   for (const g of GUIDES) assert(sm.includes(`/pt/guias/${g.slug}</loc>`), `sitemap does not list ${g.slug}`);
+});
+
+await check("loss guides stay available and in both sitemaps during a models outage", async () => {
+  const savedFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : input.url;
+    return url === RELEASE ? new Response("", { status: 503 }) : savedFetch(input, init);
+  };
+  try {
+    const claimGuides = GUIDES.filter(g => g.audience === "sinistro");
+    const hub = await get("/pt/guias");
+    assert(hub.status === 200 && (await hub.text()).includes('id="perda-total"'), "loss guides hub unavailable");
+    for (const { slug } of claimGuides) {
+      const path = `/pt/guias/${slug}`;
+      const page = await get(path);
+      assert(page.status === 200, `${path} unavailable`);
+      const body = await page.text();
+      assert(body.includes(`href="https://${HOST}${path}"`) && body.includes("index,follow"), "lost canonical or indexing");
+      assert(body.includes(`href="/pt${REPORT_PATH}#pedido"`), "lost link to verification form");
+    }
+    for (const path of ["/pt/sitemap.xml", "/sitemap-core.xml"]) {
+      const sm = await (await get(path)).text();
+      for (const { slug } of claimGuides) {
+        assert(sm.includes(`/pt/guias/${slug}</loc>`), `${path} dropped ${slug}`);
+      }
+      assert(sm.includes(`/pt${REPORT_PATH}</loc><lastmod>${REPORT_UPDATED}</lastmod>`), `${path} lacks the report's change date`);
+    }
+  } finally { globalThis.fetch = savedFetch; }
 });
 
 await check("sitemap lastmod follows the page's own change stamp when the blob carries one", async () => {
