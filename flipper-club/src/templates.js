@@ -1230,7 +1230,7 @@ export function renderLanding({ stats, featured, depositCount, host, corpus = nu
           <p>O OLX nunca te vai dizer que o anúncio está caro, nem que aquele preço baixo é de um carro ainda por legalizar. Nós dizemos — e mostramos o que o vendedor não escreve: quantas vezes já baixou o preço e há quanto tempo o carro está à venda.</p>
           <details class="indep-note">
             <summary>Quem nos paga — e porque é que isso não mexe na avaliação</summary>
-            <p>A avaliação é grátis e ninguém paga para aparecer melhor avaliado: o valor sai dos anúncios e do modelo, não de quem paga. Ganhamos dinheiro com um <a href="/pt/relatorio-valor-venal">relatório pago</a> do valor de mercado de um carro numa data passada, que serve, por exemplo, para contestar o valor venal de uma perda total.${HISTORY_AFFILIATE ? " Também recebemos uma comissão da carVertical quando alguém compra um relatório de histórico por uma ligação nossa." : ""} Pensamos também em passar a stands parceiros o contacto de quem quer vender, só com consentimento expresso. Hoje não temos nenhum stand parceiro. Nenhuma destas receitas depende de um carro parecer mais caro ou mais barato.</p>
+            <p>A avaliação é grátis e ninguém paga para aparecer melhor avaliado. Para quem recebeu uma proposta por perda total, oferecemos um <a href="/pt/relatorio-valor-venal">relatório pago com comparáveis à data do acidente</a>.${HISTORY_AFFILIATE ? " Também recebemos uma comissão da carVertical quando alguém compra um relatório de histórico por uma ligação nossa." : ""} Um eventual encaminhamento para stands parceiros exige o consentimento expresso do vendedor.</p>
           </details>
         </div>
         <a class="btn-bright" href="/pt/mercado">Ver os carros avaliados&nbsp;&nbsp;→</a>
@@ -1640,6 +1640,8 @@ export function renderPrivacy({ depositCount, host, contact = null }) {
       vieste (sem o que escreveste nela), o país ou a região, o nome da rede e o navegador,
       e no botão do stand também o modelo e o ano do carro; nunca o endereço IP. Estes
       registos apagam-se ao fim de 30 dias, e os totais por dia ao fim de 180.</p>
+      <p>Também contamos as visitas à página do relatório por origem do tráfego
+      (por exemplo, pesquisa ou encaminhamento de um parceiro), sem identificadores pessoais.</p>
 
       <h2>O que só guardamos com o teu consentimento</h2>
       <p>Estatísticas anónimas de utilização através do Google Analytics: que páginas
@@ -1655,8 +1657,10 @@ export function renderPrivacy({ depositCount, host, contact = null }) {
       <p>Não há registo. Avaliar um anúncio, ver preços por modelo e ler os guias funciona
       sem nos dares um único dado teu. A exceção é o formulário do
       <a href="/pt/relatorio-valor-venal">relatório de valor de mercado</a>: guarda o email,
-      o nome se o indicares e os dados do carro, só para responder ao pedido, preparar o
-      relatório e passar a fatura-recibo. Apagamos esses dados ao fim de 180 dias.</p>
+      o nome se o indicares, os dados do carro e os dados da proposta que decidires partilhar,
+      para responder ao pedido, preparar o relatório e passar a fatura-recibo. Registamos
+      também a origem do pedido para medir que canais chegam a quem precisa do relatório.
+      Apagamos estes dados ao fim de 180 dias.</p>
 
       <h2>Ligações para fora</h2>
       <p>Há ligações para os anúncios originais e para um serviço de relatórios de
@@ -1699,7 +1703,7 @@ const AVALIAR_FAQ = [
           ["Quanto vale o meu carro usado em Portugal?",
            "Cola o link do anúncio do teu carro no OLX e devolvemos o valor justo estimado para essa viatura concreta, com os seus quilómetros, ano e versão, além do preço mediano pedido pelo mesmo modelo no mercado. Se ainda não tens anúncio, escolhe o modelo e o ano para veres a mediana do mercado."],
           ["A avaliação é grátis?",
-           "Sim, e sem registo: a avaliação de um anúncio, os preços por modelo e os guias. Ainda não temos receitas. Queremos financiar-nos com stands parceiros que paguem pelo contacto de quem quer vender e o peça expressamente. Isso não mexe na avaliação."],
+           "Sim. A avaliação de um anúncio, os preços por modelo e os guias são gratuitos e não exigem registo. O relatório com anúncios comparáveis à data do acidente é um serviço à parte e custa 75 €."],
           ["Esta avaliação serve para vender ao meu stand ou ao seguro?",
            "É uma estimativa independente a partir de anúncios reais e serve para saber por quanto anunciar ou quanto oferecer. Não é uma avaliação oficial para efeitos de seguro, sinistro ou fiscais, e não somos stand."],
           ["De onde vêm os valores?",

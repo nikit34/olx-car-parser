@@ -14,14 +14,47 @@ export const REPORT_PURPOSES = [
   ["outro", "Outro motivo"],
 ];
 
+const CLAIM_TYPES = [
+  ["third_party", "Responsabilidade de outro condutor"],
+  ["own_damage", "Seguro de danos próprios"],
+  ["unknown", "Não sei ou outro"],
+];
+const PILOT_SOURCES = new Set(["google_search", "partner", "organic", "direct"]);
+const PILOT_PARTNERS = new Set(["palricar", "76garage", "sgl", "afsolutions", "vlx", "seguramos"]);
 const EMAIL_RE = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[a-z]{2,24}$/i;
+
+export function reportAttribution(url, referer) {
+  const source = url.searchParams.get("utm_source");
+  if (source === "google" && url.searchParams.get("utm_medium") === "cpc") {
+    return { pilot_source: "google_search", pilot_partner: "" };
+  }
+  if (source === "partner") {
+    const partner = url.searchParams.get("utm_content");
+    return { pilot_source: "partner", pilot_partner: PILOT_PARTNERS.has(partner) ? partner : "" };
+  }
+  return { pilot_source: referer ? "organic" : "direct", pilot_partner: "" };
+}
 
 function clip(v, n) {
   return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
 }
 
+function offerAmount(value) {
+  const amount = value.replace(/[\s€]/gu, "");
+  if (/^\d+(?:[,.]\d{1,2})?$/.test(amount)) return Number(amount.replace(",", "."));
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(amount)) {
+    return Number(amount.replaceAll(".", "").replace(",", "."));
+  }
+  return NaN;
+}
+
 export function parseReportOrder(form, today) {
   const get = (k, n) => clip(form.get(k), n);
+  const offer = get("offer_venal", 24);
+  const amount = offer ? offerAmount(offer) : null;
+  const source = get("pilot_source", 20);
+  const partner = get("pilot_partner", 20);
+  const claimType = get("claim_type", 20);
   const order = {
     modelo: get("modelo", 80),
     versao: get("versao", 80),
@@ -33,6 +66,10 @@ export function parseReportOrder(form, today) {
     email: get("email", 254).toLowerCase(),
     nome: get("nome", 80),
     mensagem: get("mensagem", 1000),
+    offer_venal: amount,
+    claim_type: CLAIM_TYPES.some(([key]) => key === claimType) ? claimType : "",
+    pilot_source: PILOT_SOURCES.has(source) ? source : "direct",
+    pilot_partner: source === "partner" && PILOT_PARTNERS.has(partner) ? partner : "",
   };
   const errors = [];
   if (order.modelo.length < 2) errors.push("Indica a marca e o modelo.");
@@ -42,10 +79,14 @@ export function parseReportOrder(form, today) {
     errors.push(`A data tem de estar entre ${fmtDate(REPORT_DATA_SINCE)} e hoje.`);
   }
   if (!EMAIL_RE.test(order.email)) errors.push("Indica um email válido para te respondermos.");
+  if (offer && (!Number.isFinite(amount) || amount <= 0 || amount > 1000000)) {
+    errors.push("Indica o valor venal em euros, por exemplo 7500 ou 7.500,50.");
+  }
   if (!REPORT_PURPOSES.some(([k]) => k === order.finalidade)) order.finalidade = "outro";
   if (order.distrito && !PT_DISTRICTS.includes(order.distrito)) order.distrito = "";
   if (form.get("consentimento") !== "1") errors.push("Precisamos do teu consentimento para guardar o pedido.");
-  return { order, errors, trap: clip(form.get("website"), 200) !== "" };
+  const values = { ...order, offer_venal: offer };
+  return { order, values, errors, trap: clip(form.get("website"), 200) !== "" };
 }
 
 export function fmtDate(iso) {
@@ -69,12 +110,16 @@ function orderForm({ values = {}, errors = [], today }) {
     `<option value="${k}"${(values.finalidade || "perda-total") === k ? " selected" : ""}>${escapeHtml(label)}</option>`).join("");
   const districtOpts = [`<option value="">Escolhe o distrito</option>`].concat(PT_DISTRICTS.map(d =>
     `<option${values.distrito === d ? " selected" : ""}>${escapeHtml(d)}</option>`)).join("");
+  const claimOpts = [`<option value="">Escolhe uma opção</option>`].concat(CLAIM_TYPES.map(([key, label]) =>
+    `<option value="${key}"${values.claim_type === key ? " selected" : ""}>${label}</option>`)).join("");
   const errorBox = errors.length
     ? `<div role="alert" style="background:#FDECEC;border:1px solid #E7A3A3;border-radius:8px;padding:12px 14px;margin:0 0 16px;font-size:14px;color:#7A1F1F;">${errors.map(escapeHtml).join("<br>")}</div>`
     : "";
   return `
       <form id="pedido" method="post" action="/pt${REPORT_PATH}" class="side-card" style="margin-top:8px;">
-        <div class="panel-title" style="font-size:17px;margin-bottom:12px;">Pedir o relatório</div>
+        <div class="panel-title" style="font-size:17px;margin-bottom:12px;">Verificação gratuita</div>
+        <input type="hidden" name="pilot_source" value="${v("pilot_source")}">
+        <input type="hidden" name="pilot_partner" value="${v("pilot_partner")}">
         ${errorBox}
         ${field("Marca e modelo", `<input name="modelo" required maxlength="80" value="${v("modelo")}" placeholder="Audi A4 Avant" style="${INPUT}">`)}
         ${field("Versão e motor", `<input name="versao" maxlength="80" value="${v("versao")}" placeholder="2.0 TDI 136 cv" style="${INPUT}">`, "Opcional, mas ajuda a escolher anúncios comparáveis.")}
@@ -87,9 +132,11 @@ function orderForm({ values = {}, errors = [], today }) {
           <div style="flex:1 1 160px;">${field("Distrito", `<select name="distrito" style="${INPUT}">${districtOpts}</select>`)}</div>
         </div>
         ${field("Para que precisas do relatório", `<select name="finalidade" style="${INPUT}">${purposeOpts}</select>`)}
+        ${field("A que seguro se refere a proposta?", `<select name="claim_type" style="${INPUT}">${claimOpts}</select>`, "Preenche se o pedido for por perda total.")}
+        ${field("Valor venal indicado na proposta (€)", `<input name="offer_venal" inputmode="decimal" maxlength="24" value="${v("offer_venal")}" placeholder="7.500,00" style="${INPUT}">`, "Opcional. Encontra este valor na proposta da seguradora.")}
         ${field("Email", `<input name="email" type="email" required maxlength="254" value="${v("email")}" placeholder="nome@exemplo.pt" style="${INPUT}">`, "Respondemos para aqui em 1 dia útil.")}
         ${field("Nome", `<input name="nome" maxlength="80" value="${v("nome")}" style="${INPUT}">`, "Opcional. Usado só na fatura-recibo.")}
-        ${field("Algo que devamos saber", `<textarea name="mensagem" rows="3" maxlength="1000" style="${INPUT}">${v("mensagem")}</textarea>`, "Por exemplo, o valor que a seguradora propôs.")}
+        ${field("Algo que devamos saber", `<textarea name="mensagem" rows="3" maxlength="1000" style="${INPUT}">${v("mensagem")}</textarea>`, "Por exemplo, o prazo para responder.")}
         <div style="position:absolute;left:-9999px;" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></div>
         <label style="display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:#3A3F47;margin:4px 0 16px;line-height:1.45;">
           <input type="checkbox" name="consentimento" value="1" required style="margin-top:3px;">
@@ -110,10 +157,10 @@ export function renderReportOffer({ host, depositCount = null, today, values = {
       </div>` : orderForm({ values, errors, today });
   const body = crumbs(trail) + `
     <section class="section fc-wrap" style="padding-top:16px;">
-      <h1 class="fc-h1">Quanto valia o teu carro numa data passada? Relatório com anúncios dessa data</h1>
-      <p class="fc-p">A seguradora declarou perda total e o valor venal proposto parece baixo? A indemnização parte do valor do carro <b>antes do sinistro</b>, e para discordar precisas de mostrar com dados quanto custava comprar um carro igual nessa altura. Os anúncios dessa data já desapareceram dos sites. Nós guardamos os anúncios de carros usados do OLX e do Standvirtual desde ${fmtDate(REPORT_DATA_SINCE)}, com as datas em que os vimos e os preços pedidos.</p>
-      <p class="fc-p">Com isso montamos um relatório datado com os anúncios comparáveis ao teu carro na data que indicares: os que estavam à venda nesse dia, não os de hoje. Mostra o preço de substituição, isto é, quanto custava comprar um carro igual, e não o valor a que um comerciante o compraria. <b>${REPORT_PRICE_EUR} €</b>, valor final, com fatura-recibo. Entrega em 2 dias úteis depois do pagamento, em PDF e numa página web.</p>
-      <p class="fc-p"><a href="/relatorio/${REPORT_SAMPLE_TOKEN}" rel="nofollow">Vê um relatório de exemplo</a>: Volkswagen Golf VII 1.6 TDI a 15/10/2026, 23 carros comparáveis, com todas as secções que recebes.</p>
+      <h1 class="fc-h1">Recebeste uma proposta de indemnização por perda total?</h1>
+      <p class="fc-p">Vê quanto pediam por carros como o teu na data do acidente. Se precisares de responder à seguradora, podes juntar um relatório com os anúncios comparáveis do OLX e do Standvirtual e um modelo de carta.</p>
+      <p class="fc-p"><b>Verificação gratuita em 1 dia útil.</b> Se houver dados e quiseres avançar, o relatório custa <b>${REPORT_PRICE_EUR} €</b>, com fatura-recibo. Recebes o PDF em 2 dias úteis após o pagamento.</p>
+      <p class="fc-p"><a href="/relatorio/${REPORT_SAMPLE_TOKEN}" rel="nofollow">Vê um relatório de exemplo</a> com 23 carros comparáveis a um Volkswagen Golf VII em 15/10/2026.</p>
       ${done}
 
       <h2 class="fc-h2">O que vem no relatório</h2>
@@ -153,7 +200,7 @@ export function renderReportOffer({ host, depositCount = null, today, values = {
     </section>
     <div style="height:60px;"></div>`;
   return layout({
-    title: "Valor de mercado do carro numa data passada: relatório para perda total",
+    title: "Perda total: relatório de valor venal à data do acidente",
     description: `Relatório datado com anúncios comparáveis do OLX e do Standvirtual na data do sinistro, para contestar o valor venal. ${REPORT_PRICE_EUR} € com fatura-recibo, verificação grátis antes de pagar.`,
     canonical, body, zone: "all", nav: null, depositCount, index: !sent && !errors.length, host,
     jsonLd: {

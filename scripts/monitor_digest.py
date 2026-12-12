@@ -14,7 +14,11 @@ import urllib.parse
 import urllib.request
 
 SITE = "https://carsbuyer.org"
-PAGES = ["/pt", "/pt/avaliar", "/pt/vender", "/pt/preco/opel-corsa/2016", "/pt/mercado", "/pt/sitemap.xml"]
+PAGES = [
+    "/pt", "/pt/avaliar", "/pt/vender", "/pt/preco/opel-corsa/2016", "/pt/mercado",
+    "/pt/relatorio-valor-venal", "/pt/sitemap.xml",
+]
+REPORT_SOURCES = ("google_search", "partner", "organic", "direct")
 SITEMAP_FLOOR = 1000
 BLOB_MAX_AGE_H = 8.0
 RELEASE_API = "https://api.github.com/repos/nikit34/olx-car-parser/releases/tags/latest-data"
@@ -112,6 +116,12 @@ def parse_ts(value):
         return None
 
 
+def report_sources(reports, max_age):
+    counts = tally((source, 1) for age, source in reports if age <= max_age)
+    total = sum(counts.values())
+    return f"{total} ({fmt_tally(counts)})" if counts else "0"
+
+
 def leads_summary(fetch, user, password, now, window_h=24):
     if not user or not password:
         return ["Заявки: нет доступа (ANALYTICS_USER/PASS)"], [], 0
@@ -124,18 +134,31 @@ def leads_summary(fetch, user, password, now, window_h=24):
     except Exception:
         return ["Заявки: leads.json не читается"], ["leads.json не JSON"], 0
     fresh = []
+    reports = []
+    window = dt.timedelta(hours=window_h)
     for lead in leads:
         ts = parse_ts(lead.get("ts"))
-        if ts and (now - ts).total_seconds() <= window_h * 3600:
+        if ts is None or ts.utcoffset() is None or ts > now:
+            continue
+        age = now - ts
+        if age <= window:
             fresh.append(lead)
+        if lead.get("tipo") == "relatorio":
+            source = lead.get("pilot_source")
+            reports.append((age, source if source in REPORT_SOURCES else "без метки"))
     desc = [
         " ".join(str(x) for x in (lead.get("name") or lead.get("modelo") or "?", lead.get("ano") or "", lead.get("distrito") or "") if x)
         for lead in fresh
+        if lead.get("tipo") != "relatorio"
     ]
     line = f"Заявки: всего {len(leads)}, за {window_h} ч {len(fresh)}"
     if desc:
         line += ": " + "; ".join(desc[:5])
-    return [line], [], len(fresh)
+    report_line = (
+        f"Заявки на отчёт за {window_h} ч — {report_sources(reports, window)}"
+        f" · за 7 дней — {report_sources(reports, dt.timedelta(days=7))}"
+    )
+    return [line, report_line], [], len(fresh)
 
 
 def admin_json(fetch, user, password, name):

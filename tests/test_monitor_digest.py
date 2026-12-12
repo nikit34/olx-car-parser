@@ -23,12 +23,14 @@ def test_site_check_flags_bad_status_and_thin_sitemap():
     fetch = fake_fetch({
         "/sitemap.xml": (200, b"<loc>a</loc><loc>b</loc>"),
         "/vender": (500, b""),
+        "/relatorio-valor-venal": (503, b""),
         "carsbuyer.org": (200, b"ok"),
     })
     lines, warnings = md.check_site(fetch)
     assert "sitemap 2" in lines[0]
     assert any("sitemap" in w for w in warnings)
     assert any("/vender" in w for w in warnings)
+    assert any("/relatorio-valor-venal" in w for w in warnings)
 
 
 def test_site_check_is_quiet_when_healthy():
@@ -66,6 +68,51 @@ def test_leads_summary_counts_fresh_only():
 def test_leads_summary_without_credentials_does_not_fetch():
     lines, warnings, fresh = md.leads_summary(fake_fetch({}), None, None, NOW)
     assert fresh == 0 and warnings == [] and "нет доступа" in lines[0]
+
+
+def test_leads_summary_reports_cases_by_source_without_customer_details():
+    def report(ts, source=None):
+        return {
+            "tipo": "relatorio",
+            "ts": ts,
+            "pilot_source": source,
+            "name": "Nome do cliente",
+            "email": "cliente@example.com",
+            "modelo": "Mercedes",
+            "distrito": "Lisboa",
+            "offer_venal": 5555.45,
+            "claim_type": "danos-proprios",
+        }
+
+    leads = {"leads": [
+        report("2026-09-03T07:30:00Z", "google_search"),
+        report("2026-09-02T08:00:00Z", "partner"),
+        report("2026-09-02T00:00:00Z", "organic"),
+        report("2026-08-29T00:00:00Z", "direct"),
+        report("2026-09-01T00:00:00Z"),
+        report("2026-09-01T00:00:00Z", "private@example.com"),
+        report("2026-08-27T07:59:59Z", "google_search"),
+        report("2026-09-03T09:00:00Z", "google_search"),
+        report("2026-09-03T07:30:00", "google_search"),
+        {"ts": "2026-09-03T07:30:00Z", "name": "Renault Clio"},
+    ]}
+    fetch = fake_fetch({"leads.json": (200, json.dumps(leads).encode())})
+    lines, warnings, fresh = md.leads_summary(fetch, "u", "p", NOW)
+    assert fresh == 3 and not warnings
+    assert "Renault Clio" in lines[0]
+    assert lines[1] == (
+        "Заявки на отчёт за 24 ч — 2 (google_search 1, partner 1)"
+        " · за 7 дней — 6 (без метки 2, direct 1, google_search 1, organic 1, partner 1)"
+    )
+    for customer_detail in ("Nome do cliente", "@example.com", "Mercedes", "Lisboa", "5555.45", "danos-proprios"):
+        assert customer_detail not in "\n".join(lines)
+
+
+def test_leads_summary_reports_zero_before_the_first_case():
+    fetch = fake_fetch({"leads.json": (200, b'{"leads": []}')})
+    lines, warnings, fresh = md.leads_summary(fetch, "u", "p", NOW)
+    assert not warnings and fresh == 0
+    assert lines[1] == "Заявки на отчёт за 24 ч — 0 · за 7 дней — 0"
 
 
 def test_watched_senders_and_forwarded_mailbox():

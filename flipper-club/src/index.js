@@ -82,7 +82,7 @@ import { intlModelCurveLinks } from "./intl-curves.js";
 import "./intl-compare.js";
 import "./intl-guides.js";
 import { handleReport, isReportPath } from "./reports.js";
-import { REPORT_PATH, REPORT_LEAD_TTL_SEC, renderReportOffer, parseReportOrder } from "./sinistro.js";
+import { REPORT_PATH, REPORT_LEAD_TTL_SEC, reportAttribution, renderReportOffer, parseReportOrder } from "./sinistro.js";
 
 const ZONES = ["norte", "centro", "sul", "all"];
 
@@ -2948,21 +2948,25 @@ function lisbonToday() {
 
 async function handleReportOffer(request, env, url) {
   const sent = url.searchParams.get("ok") === "1";
-  const page = renderReportOffer({ host: url.host, today: lisbonToday(), sent });
-  return sent ? html(page) : publicHtml(page);
+  const values = reportAttribution(url, request.headers.get("referer"));
+  const why = trafficVerdict(request);
+  if (!sent && !why) {
+    trackFunnel(env, "report_offer", { path: REPORT_PATH, src: values.pilot_source, detail: values.pilot_partner });
+  }
+  return html(renderReportOffer({ host: url.host, today: lisbonToday(), sent, values }));
 }
 
 async function handleReportOrder(request, env, url) {
   let form;
   try { form = await request.formData(); } catch { form = new FormData(); }
   const today = lisbonToday();
-  const { order, errors, trap } = parseReportOrder(form, today);
+  const { order, values, errors, trap } = parseReportOrder(form, today);
   if (trap) {
     trackFunnel(env, "report_order_bot", { path: REPORT_PATH, why: "trap" });
     return redirect(`/pt${REPORT_PATH}?ok=1`, 303);
   }
   if (errors.length) {
-    return html(renderReportOffer({ host: url.host, today, values: order, errors }), 400);
+    return html(renderReportOffer({ host: url.host, today, values, errors }), 400);
   }
   const ts = new Date().toISOString();
   const id = crypto.randomUUID().slice(0, 8);
@@ -2971,10 +2975,14 @@ async function handleReportOrder(request, env, url) {
     await env.KV.put(`lead:relatorio:${ts}:${id}`, JSON.stringify(lead), { expirationTtl: REPORT_LEAD_TTL_SEC });
   } catch (err) {
     console.error("report order not stored", err && err.message);
-    return html(renderReportOffer({ host: url.host, today, values: order,
+    return html(renderReportOffer({ host: url.host, today, values,
       errors: ["Não conseguimos guardar o pedido. Tenta de novo ou escreve para ola@carsbuyer.org."] }), 503);
   }
-  trackFunnel(env, "report_order", { path: REPORT_PATH, detail: `${order.finalidade}:${order.ano || ""}` });
+  trackFunnel(env, "report_order", {
+    path: REPORT_PATH,
+    src: order.pilot_source,
+    detail: order.pilot_partner || `${order.finalidade}:${order.ano || ""}`,
+  });
   return redirect(`/pt${REPORT_PATH}?ok=1`, 303);
 }
 

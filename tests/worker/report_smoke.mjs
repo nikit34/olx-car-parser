@@ -2,6 +2,7 @@ import worker from "../../flipper-club/src/index.js";
 
 const TOKEN = "0123456789abcdef0123456789abcdef";
 const BASE = `https://carsbuyer.org/relatorio/${TOKEN}`;
+const OFFER = "https://carsbuyer.org/pt/relatorio-valor-venal";
 const META = {
   title: "Relatório de teste",
   amount_cents: 7500,
@@ -43,6 +44,47 @@ function makeEnv(extra = {}) {
 }
 
 const get = (env, url, init) => worker.fetch(new Request(url, init), env, { waitUntil() {} });
+
+await check("public offer preserves pilot attribution and records human visits only", async () => {
+  const points = [];
+  const { env } = makeEnv({ FUNNEL: { writeDataPoint(point) { points.push(point); } } });
+  const headers = { "user-agent": "Mozilla/5.0", "accept-language": "pt-PT", "sec-fetch-mode": "navigate" };
+  const url = `${OFFER}?utm_source=partner&utm_content=palricar`;
+  const r = await get(env, url, { headers });
+  const body = await r.text();
+  assert(r.status === 200 && body.includes("Recebeste uma proposta de indemnização por perda total?"), "wrong offer");
+  assert(body.includes('name="pilot_partner" value="palricar"'), "partner missing from form");
+  assert(r.headers.get("cache-control").includes("private"), "attributed form is cacheable");
+  await get(env, `${OFFER}?utm_source=google&utm_medium=cpc`, { headers: { ...headers, "sec-purpose": "prefetch" } });
+  await get(env, `${OFFER}?ok=1`, { headers });
+  const visits = points.filter(({ blobs }) => blobs[0] === "report_offer");
+  assert(visits.length === 1 && visits[0].blobs[1] === "partner" && visits[0].blobs[4] === "palricar", "bad traffic count");
+});
+
+await check("report intake validates a localised offer and persists the allowlisted attribution", async () => {
+  const points = [];
+  const { env, kv } = makeEnv({ FUNNEL: { writeDataPoint(point) { points.push(point); } } });
+  const form = new URLSearchParams({
+    modelo: "Volkswagen Golf", ano: "2015", data: "2026-04-15", email: "pilot@example.invalid",
+    consentimento: "1", finalidade: "perda-total", claim_type: "third_party", offer_venal: "7.500,50 €",
+    pilot_source: "google_search", pilot_partner: "untrusted",
+  });
+  const r = await get(env, OFFER, { method: "POST", body: form, redirect: "manual" });
+  assert(r.status === 303 && r.headers.get("location").endsWith("?ok=1"), "order not accepted");
+  const leadKey = [...kv.keys()].find(key => key.startsWith("lead:relatorio:"));
+  const lead = JSON.parse(kv.get(leadKey));
+  assert(lead.offer_venal === 7500.50 && lead.claim_type === "third_party", "claim data not stored");
+  assert(lead.pilot_source === "google_search" && lead.pilot_partner === "", "wrong stored attribution");
+  assert(points.some(({ blobs }) => blobs[0] === "report_order" && blobs[1] === "google_search"), "order event not tagged");
+  assert(!JSON.stringify(points).includes(form.get("email")), "analytics contains contact data");
+
+  form.set("offer_venal", "7.500,500");
+  const invalid = await get(env, OFFER, { method: "POST", body: form, redirect: "manual" });
+  const body = await invalid.text();
+  assert(invalid.status === 400 && body.includes('value="7.500,500"'), "invalid input not returned for correction");
+  assert(body.includes('name="pilot_source" value="google_search"'), "source lost on validation error");
+  assert([...kv.keys()].filter(key => key.startsWith("lead:relatorio:")).length === 1, "invalid order stored");
+});
 
 await check("unknown token is 404", async () => {
   const { env } = makeEnv();
