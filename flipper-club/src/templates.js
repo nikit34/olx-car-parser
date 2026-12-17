@@ -890,7 +890,6 @@ gtag('js',new Date());
 <script>(function(){
   const config = {anonymize_ip: true};
   let consent = null;
-  let awaitingConsentForCampaign = false;
   try {
     consent = localStorage.getItem('fc_consent');
     const internal = /[?&]fc_internal=([01])(?:&|#|$)/.exec(location.search);
@@ -901,23 +900,62 @@ gtag('js',new Date());
     if (localStorage.getItem('fc_internal') === '1') config.traffic_type = 'internal';
   } catch (e) {}
 
-  // Восстанавливаем источник с предыдущей страницы до первого page_view.
-  if (consent === null && document.referrer) {
-    const previous = new URL(document.referrer);
-    if (previous.origin === location.origin && previous.searchParams.get('utm_source') === 'chatgpt.com') {
-      const current = new URLSearchParams(location.search);
-      const clickIds = ['gclid', 'dclid', 'gbraid', 'wbraid', 'msclkid', 'fbclid'];
-      const hasCampaign = Array.from(current.keys()).some(key => key.startsWith('utm_') || clickIds.includes(key));
-      if (!hasCampaign) {
-        config.campaign_source = 'chatgpt.com';
-        config.campaign_medium = previous.searchParams.get('utm_medium') || 'ai-assistant';
-        awaitingConsentForCampaign = true;
-      }
-    }
+  const entrySource = 'fc_entry_source';
+  const chatgpt = 'chatgpt.com';
+  const clickIds = ['gclid', 'dclid', 'gbraid', 'wbraid', 'msclkid', 'fbclid'];
+  const hasCampaign = params => Array.from(params.keys()).some(key => key.startsWith('utm_') || clickIds.includes(key));
+  const page = new URL(location.href);
+  const taggedEntry = page.searchParams.get('utm_source') === chatgpt;
+  const previous = document.referrer && new URL(document.referrer);
+  const sameOriginReferrer = previous && previous.origin === page.origin;
+  const taggedReferrer = sameOriginReferrer && previous.searchParams.get('utm_source') === chatgpt;
+  const carriedReferrer = sameOriginReferrer && !hasCampaign(previous.searchParams)
+    && previous.searchParams.get(entrySource) === chatgpt;
+  let awaitingConsentForCampaign = consent === null && !hasCampaign(page.searchParams)
+    && (page.searchParams.get(entrySource) === chatgpt || Boolean(taggedReferrer || carriedReferrer));
+  let carryChatgpt = awaitingConsentForCampaign || (consent === null && taggedEntry);
+  if (awaitingConsentForCampaign) {
+    config.campaign_source = chatgpt;
+    config.campaign_medium = (taggedReferrer && previous.searchParams.get('utm_medium')) || 'ai-assistant';
   }
+
+  // До выбора передаём только название источника во внутренних переходах.
+  if (carryChatgpt) {
+    const carryOnLink = event => {
+      const link = event.target.closest?.('a[href]');
+      const originalHref = link?.getAttribute('href');
+      if (!carryChatgpt || !originalHref || originalHref.startsWith('#') || link.hasAttribute('download')) return;
+      const destination = new URL(link.href);
+      if (destination.origin !== page.origin || hasCampaign(destination.searchParams)) return;
+      destination.searchParams.set(entrySource, chatgpt);
+      link.href = destination.href;
+      setTimeout(() => link.setAttribute('href', originalHref), 0);
+    };
+    document.addEventListener('click', carryOnLink, true);
+    document.addEventListener('auxclick', carryOnLink, true);
+    document.addEventListener('formdata', event => {
+      const form = event.target;
+      if (!carryChatgpt || form.method !== 'get') return;
+      const destination = new URL(form.action);
+      if (destination.origin === page.origin && !hasCampaign(destination.searchParams) && !hasCampaign(event.formData)) {
+        event.formData.set(entrySource, chatgpt);
+      }
+    }, true);
+  }
+
+  const clearEntrySource = () => {
+    const current = new URL(location.href);
+    if (!current.searchParams.has(entrySource)) return;
+    current.searchParams.delete(entrySource);
+    history.replaceState(history.state, '', current.href);
+  };
+  if (!awaitingConsentForCampaign) clearEntrySource();
+
   const configureAnalytics = () => gtag('config', '${id}', config);
   // Для восстановленного источника запускаем измерение после согласия.
   window.fcUpdateAnalyticsConsent = function(value) {
+    carryChatgpt = false;
+    clearEntrySource();
     gtag('consent', 'update', {analytics_storage: value});
     if (value === 'granted' && awaitingConsentForCampaign) {
       awaitingConsentForCampaign = false;

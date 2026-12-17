@@ -1329,8 +1329,13 @@ check("analytics stays off unless a measurement id is set", () => {
     const calls = [];
     const window = {};
     const storage = new Map();
+    const listeners = new Map();
+    const location = new URL(path, `https://${HOST}`);
     runInNewContext(script, {
-      URL, URLSearchParams, window, location: new URL(path, `https://${HOST}`), document: { referrer },
+      URL, URLSearchParams, window, location,
+      document: { referrer, addEventListener: (event, listener) => listeners.set(event, listener) },
+      history: { replaceState: (_state, _title, url) => { location.href = url; } },
+      setTimeout() {},
       localStorage: {
         getItem: key => storage.get(key) ?? null,
         setItem: (key, value) => storage.set(key, value),
@@ -1338,7 +1343,7 @@ check("analytics stays off unless a measurement id is set", () => {
       },
       gtag: (...args) => calls.push(args),
     });
-    return { calls, updateConsent: window.fcUpdateAnalyticsConsent };
+    return { calls, location, listeners, updateConsent: window.fcUpdateAnalyticsConsent };
   };
   const internal = start("/pt/precos?fc_internal=1");
   assert(internal.calls[0]?.[0] === "config" && internal.calls[0][2].traffic_type === "internal",
@@ -1352,6 +1357,34 @@ check("analytics stays off unless a measurement id is set", () => {
   const [command, measurementId, campaign] = handoff.calls[1];
   assert(command === "config" && measurementId === "G-TESTONLY" && campaign.campaign_source === "chatgpt.com"
     && campaign.campaign_medium === "ai-assistant", "the first config loses the forwarded ChatGPT source");
+
+  const follow = (from, path, event = "click") => {
+    const link = { href: new URL(path, from.location).href, getAttribute: () => path, hasAttribute: () => false };
+    from.listeners.get(event)?.({ target: { closest: () => link } });
+    return new URL(link.href);
+  };
+  const entrySource = "fc_entry_source";
+  const landing = start("/pt/historico?utm_source=chatgpt.com");
+  const prices = start(follow(landing, "/pt/precos"), landing.location.href);
+  const mercado = start(follow(prices, "/pt/mercado", "auxclick"), prices.location.href);
+  assert(mercado.location.searchParams.get(entrySource) === "chatgpt.com", "the second link loses the source");
+  const unmarked = start("/pt/preco/renault-clio", prices.location.href);
+  assert(follow(unmarked, "/pt/mercado").searchParams.get(entrySource) === "chatgpt.com",
+    "an unmarked navigation loses the source carried by its referrer");
+  assert(!follow(mercado, "https://example.com/").searchParams.has(entrySource), "the source leaks to an external link");
+  assert(!follow(mercado, "/pt?utm_source=newsletter").searchParams.has(entrySource), "a new campaign inherits the previous source");
+
+  const formData = new URLSearchParams({ modelo: "renault-clio", ano: "2018" });
+  const action = `https://${HOST}/pt/avaliar`;
+  mercado.listeners.get("formdata")({ target: { method: "get", action }, formData });
+  assert(formData.get(entrySource) === "chatgpt.com", "a GET form loses the pending source");
+  const valuation = start(`${action}?${formData}`, mercado.location.href);
+  assert(valuation.calls.length === 0, "analytics starts before consent on the later page");
+  valuation.updateConsent("granted");
+  assert(valuation.calls[1]?.[2].campaign_source === "chatgpt.com", "the later consent loses the source");
+  assert(!valuation.location.searchParams.has(entrySource) && valuation.location.searchParams.get("modelo") === "renault-clio",
+    "analytics should remove its marker and leave the valuation parameters intact");
+  assert(!follow(valuation, "/pt/precos").searchParams.has(entrySource), "the source is forwarded after consent");
   setAnalyticsId("");
 });
 
