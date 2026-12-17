@@ -10,6 +10,7 @@
 // With no argument it fetches the live latest-data blob; offline, pass a file.
 
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import {
   renderLanding, renderGrid, renderCarPage, renderAvaliar, renderModelPage, renderModelsHub,
   renderModelWidget, renderInfo, slugify, setAnalyticsId, renderPrivacy, ageTable, monthTag, setHistoryAffiliate, historyCheckBlock,
@@ -1321,8 +1322,36 @@ check("analytics stays off unless a measurement id is set", () => {
   assert(on.includes("analytics_storage:'denied'"), "consent mode default is not denied");
   assert(on.indexOf("consent','default'") < on.indexOf("googletagmanager"),
     "consent declared after the gtag loader");
-  assert(/fc_internal[\s\S]*traffic_type='internal'[\s\S]*gtag\('config'/.test(on),
+  const script = Array.from(on.matchAll(/<script>([\s\S]*?)<\/script>/g), match => match[1])
+    .find(source => source.includes("fcUpdateAnalyticsConsent"));
+  assert(script, "the page does not initialize analytics consent");
+  const start = (path, referrer = "") => {
+    const calls = [];
+    const window = {};
+    const storage = new Map();
+    runInNewContext(script, {
+      URL, URLSearchParams, window, location: new URL(path, `https://${HOST}`), document: { referrer },
+      localStorage: {
+        getItem: key => storage.get(key) ?? null,
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: key => storage.delete(key),
+      },
+      gtag: (...args) => calls.push(args),
+    });
+    return { calls, updateConsent: window.fcUpdateAnalyticsConsent };
+  };
+  const internal = start("/pt/precos?fc_internal=1");
+  assert(internal.calls[0]?.[0] === "config" && internal.calls[0][2].traffic_type === "internal",
     "the owner's browser cannot mark itself as internal traffic before the config hit");
+
+  const handoff = start("/pt/precos", `https://${HOST}/pt/historico?utm_source=chatgpt.com`);
+  assert(handoff.calls.length === 0, "the forwarded campaign starts before consent");
+  handoff.updateConsent("granted");
+  assert(handoff.calls[0]?.[0] === "consent" && handoff.calls[0][2].analytics_storage === "granted",
+    "consent must be granted before initializing campaign analytics");
+  const [command, measurementId, campaign] = handoff.calls[1];
+  assert(command === "config" && measurementId === "G-TESTONLY" && campaign.campaign_source === "chatgpt.com"
+    && campaign.campaign_medium === "ai-assistant", "the first config loses the forwarded ChatGPT source");
   setAnalyticsId("");
 });
 
