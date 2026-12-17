@@ -1878,6 +1878,7 @@ await check("valuation shows up to three live comparables for the same model and
     WrongYear: { ...car, t: "Clio wrong year", y: year + 1 },
     WrongModel: { ...car, t: "Not a Clio", ms: "audi-a3" },
     Broken: { ...car, t: "Broken Clio", hb: "avaria" },
+    Reserved: { ...car, t: "[RESERVADO] Clio", dom: 0 },
   }, alias: { TwinId: ["Subject", 8800, 1] } };
   env.GA4_MEASUREMENT_ID = "G-TESTONLY";
   const comparableRows = page => Array.from(

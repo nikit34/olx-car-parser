@@ -620,9 +620,12 @@ async function handleAvaliar(request, env, url) {
 function valuationComparables(doc, slug, year, subject = null, excludedIds = []) {
   if (!slug || !doc?.cars || (doc.v || 0) < VALUATIONS_LINKABLE_V) return [];
   const matches = [];
-  for (const [id, car] of Object.entries(doc.cars)) {
+  const unavailable = /^\W*(?:reservad[oa]|vendid[oa]|sinalizad[oa])\b/i;
+  for (const id in doc.cars) {
+    const car = doc.cars[id];
     if (car.ms !== slug || !Number.isInteger(car.y) || (year != null && car.y !== year)) continue;
     if (excludedIds.includes(id) || car.hb || car.mf || !car.t || !Number.isFinite(car.p) || car.p <= 0) continue;
+    if (unavailable.test(car.t)) continue;
     matches.push({ id, car });
   }
   const fuelPenalty = car => subject?.fu && car.fu !== subject.fu ? 1 : 0;
@@ -632,7 +635,7 @@ function valuationComparables(doc, slug, year, subject = null, excludedIds = [])
   };
   matches.sort(({ car: a }, { car: b }) => fuelPenalty(a) - fuelPenalty(b)
     || mileageGap(a) - mileageGap(b)
-    || (a.dom ?? Infinity) - (b.dom ?? Infinity));
+    || (a.dom ?? Number.MAX_SAFE_INTEGER) - (b.dom ?? Number.MAX_SAFE_INTEGER));
   return matches.slice(0, 3).map(({ id, car }) => ({ ...car, url: listingUrl(id, car) }));
 }
 
