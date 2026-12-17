@@ -886,7 +886,6 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 try{if(localStorage.getItem('fc_consent')==='granted'){gtag('consent','update',{analytics_storage:'granted'});}}catch(e){}
 gtag('js',new Date());
 </script>
-<script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>
 <script>(function(){
   const config = {anonymize_ip: true};
   let consent = null;
@@ -943,11 +942,13 @@ gtag('js',new Date());
     }, true);
   }
 
+  // Сохраняем исходный метод до загрузки Google-тега: очистка метки относится к тому же просмотру.
+  const replaceUrl = history.replaceState.bind(history);
   const clearEntrySource = () => {
     const current = new URL(location.href);
     if (!current.searchParams.has(entrySource)) return;
     current.searchParams.delete(entrySource);
-    history.replaceState(history.state, '', current.href);
+    replaceUrl(history.state, '', current.href);
   };
   if (!awaitingConsentForCampaign) clearEntrySource();
 
@@ -963,7 +964,8 @@ gtag('js',new Date());
     }
   };
   if (!awaitingConsentForCampaign) configureAnalytics();
-})();</script>`;
+})();</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>`;
 }
 
 // Баннер согласия. Отказ такой же простой, как согласие - это требование, а не

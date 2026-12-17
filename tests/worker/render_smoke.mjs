@@ -1331,10 +1331,11 @@ check("analytics stays off unless a measurement id is set", () => {
     const storage = new Map();
     const listeners = new Map();
     const location = new URL(path, `https://${HOST}`);
+    const history = { replaceState: (_state, _title, url) => { location.href = url; } };
     runInNewContext(script, {
       URL, URLSearchParams, window, location,
       document: { referrer, addEventListener: (event, listener) => listeners.set(event, listener) },
-      history: { replaceState: (_state, _title, url) => { location.href = url; } },
+      history,
       setTimeout() {},
       localStorage: {
         getItem: key => storage.get(key) ?? null,
@@ -1343,6 +1344,7 @@ check("analytics stays off unless a measurement id is set", () => {
       },
       gtag: (...args) => calls.push(args),
     });
+    history.replaceState = () => { throw new Error("cleaning the campaign triggered a measured history change"); };
     return { calls, location, listeners, updateConsent: window.fcUpdateAnalyticsConsent };
   };
   const internal = start("/pt/precos?fc_internal=1");
