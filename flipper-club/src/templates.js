@@ -887,7 +887,45 @@ try{if(localStorage.getItem('fc_consent')==='granted'){gtag('consent','update',{
 gtag('js',new Date());
 </script>
 <script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>
-<script>(function(){var c={anonymize_ip:true};try{var m=/[?&]fc_internal=([01])(?:&|#|$)/.exec(location.search);if(m){if(m[1]==='1')localStorage.setItem('fc_internal','1');else localStorage.removeItem('fc_internal');}if(localStorage.getItem('fc_internal')==='1')c.traffic_type='internal';}catch(e){}gtag('config','${id}',c);})();</script>`;
+<script>(function(){
+  const config = {anonymize_ip: true};
+  let consent = null;
+  let awaitingConsentForCampaign = false;
+  try {
+    consent = localStorage.getItem('fc_consent');
+    const internal = /[?&]fc_internal=([01])(?:&|#|$)/.exec(location.search);
+    if (internal) {
+      if (internal[1] === '1') localStorage.setItem('fc_internal', '1');
+      else localStorage.removeItem('fc_internal');
+    }
+    if (localStorage.getItem('fc_internal') === '1') config.traffic_type = 'internal';
+  } catch (e) {}
+
+  // Восстанавливаем источник с предыдущей страницы до первого page_view.
+  if (consent === null && document.referrer) {
+    const previous = new URL(document.referrer);
+    if (previous.origin === location.origin && previous.searchParams.get('utm_source') === 'chatgpt.com') {
+      const current = new URLSearchParams(location.search);
+      const clickIds = ['gclid', 'dclid', 'gbraid', 'wbraid', 'msclkid', 'fbclid'];
+      const hasCampaign = Array.from(current.keys()).some(key => key.startsWith('utm_') || clickIds.includes(key));
+      if (!hasCampaign) {
+        config.campaign_source = 'chatgpt.com';
+        config.campaign_medium = previous.searchParams.get('utm_medium') || 'ai-assistant';
+        awaitingConsentForCampaign = true;
+      }
+    }
+  }
+  const configureAnalytics = () => gtag('config', '${id}', config);
+  // Для восстановленного источника запускаем измерение после согласия.
+  window.fcUpdateAnalyticsConsent = function(value) {
+    gtag('consent', 'update', {analytics_storage: value});
+    if (value === 'granted' && awaitingConsentForCampaign) {
+      awaitingConsentForCampaign = false;
+      configureAnalytics();
+    }
+  };
+  if (!awaitingConsentForCampaign) configureAnalytics();
+})();</script>`;
 }
 
 // Баннер согласия. Отказ такой же простой, как согласие - это требование, а не
@@ -908,7 +946,7 @@ var saved=null;try{saved=localStorage.getItem('fc_consent');}catch(e){}
 if(saved===null)box.hidden=false;
 box.addEventListener('click',function(ev){var b=ev.target.closest('[data-consent]');if(!b)return;
 var v=b.getAttribute('data-consent');try{localStorage.setItem('fc_consent',v);}catch(e){}
-if(typeof gtag==='function')gtag('consent','update',{analytics_storage:v});
+if(window.fcUpdateAnalyticsConsent)window.fcUpdateAnalyticsConsent(v);
 box.hidden=true;});})();</script>`;
 }
 

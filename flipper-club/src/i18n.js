@@ -2022,7 +2022,7 @@ var saved=null;try{saved=localStorage.getItem('fc_consent');}catch(e){}
 if(saved===null)box.hidden=false;
 box.addEventListener('click',function(ev){var b=ev.target.closest('[data-consent]');if(!b)return;
 var v=b.getAttribute('data-consent');try{localStorage.setItem('fc_consent',v);}catch(e){}
-if(typeof gtag==='function')gtag('consent','update',{analytics_storage:v});
+if(window.fcUpdateAnalyticsConsent)window.fcUpdateAnalyticsConsent(v);
 box.hidden=true;});})();</script>`;
 }
 
