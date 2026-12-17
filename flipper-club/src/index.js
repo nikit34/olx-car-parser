@@ -564,15 +564,17 @@ async function handleAvaliar(request, env, url) {
 
   // Paste-a-link path (an existing OLX listing).
   let rec = null, olxId = null, sourceUrl = null, norms = null;
+  let valuationDoc = null, twinId = null;
   if (query) {
     olxId = parseOlxId(query);
     if (/^https?:\/\//i.test(query)) sourceUrl = query;
     if (olxId) {
-      const doc = await getValuations(env);
-      rec = (doc && doc.cars) ? (doc.cars[olxId] || null) : null;
-      const twin = (!rec && doc && doc.alias) ? doc.alias[olxId] : null;
-      if (Array.isArray(twin) && doc.cars[twin[0]]) {
-        const base = doc.cars[twin[0]];
+      valuationDoc = await getValuations(env);
+      rec = valuationDoc?.cars[olxId] || null;
+      const twin = !rec && valuationDoc?.alias?.[olxId];
+      if (Array.isArray(twin) && valuationDoc.cars[twin[0]]) {
+        twinId = twin[0];
+        const base = valuationDoc.cars[twinId];
         rec = { ...base, p: Number.isFinite(twin[1]) ? twin[1] : base.p };
         if (twin[2]) rec.sv = 1; else delete rec.sv;
         delete rec.ph;
@@ -601,8 +603,11 @@ async function handleAvaliar(request, env, url) {
       detail: rec ? `listing:${olxId || ""}` : `model:${spec.slug}${spec.year ? "/" + spec.year : ""}`,
     });
   }
+  const comparables = rec
+    ? valuationComparables(valuationDoc, rec.ms, rec.y, rec, [olxId, twinId])
+    : spec ? valuationComparables(await getYearCars(env, spec.slug), spec.slug, spec.year) : [];
   return html(renderAvaliar({
-    rec, olxId, sourceUrl, query, models, spec, depositCount: null, norms,
+    rec, olxId, sourceUrl, query, models, spec, comparables, depositCount: null, norms,
     host: url.host, builtAt: mdoc && mdoc.built_at,
     contact: env.SITE_CONTACT_EMAIL,
     historyUrl: env.HISTORY_REPORT_URL || null,
@@ -610,6 +615,25 @@ async function handleAvaliar(request, env, url) {
     acc: (mdoc && Array.isArray(mdoc.acc)) ? mdoc.acc : null,
     stats: models ? corpusStats(models, mdoc.built_at) : null,
   }), 200);
+}
+
+function valuationComparables(doc, slug, year, subject = null, excludedIds = []) {
+  if (!slug || !doc?.cars || (doc.v || 0) < VALUATIONS_LINKABLE_V) return [];
+  const matches = [];
+  for (const [id, car] of Object.entries(doc.cars)) {
+    if (car.ms !== slug || !Number.isInteger(car.y) || (year != null && car.y !== year)) continue;
+    if (excludedIds.includes(id) || car.hb || car.mf || !car.t || !Number.isFinite(car.p) || car.p <= 0) continue;
+    matches.push({ id, car });
+  }
+  const fuelPenalty = car => subject?.fu && car.fu !== subject.fu ? 1 : 0;
+  const mileageGap = car => {
+    if (!Number.isFinite(subject?.km)) return 0;
+    return Number.isFinite(car.km) ? Math.abs(car.km - subject.km) : Number.MAX_SAFE_INTEGER;
+  };
+  matches.sort(({ car: a }, { car: b }) => fuelPenalty(a) - fuelPenalty(b)
+    || mileageGap(a) - mileageGap(b)
+    || (a.dom ?? Infinity) - (b.dom ?? Infinity));
+  return matches.slice(0, 3).map(({ id, car }) => ({ ...car, url: listingUrl(id, car) }));
 }
 
 // Find the per-year cell for `ano` in a model record: exact year, or a band

@@ -1327,13 +1327,13 @@ check("analytics stays off unless a measurement id is set", () => {
   assert(script, "the page does not initialize analytics consent");
   const start = (path, referrer = "") => {
     const calls = [];
-    const window = {};
+    const window = new EventTarget();
     const storage = new Map();
     const listeners = new Map();
     const location = new URL(path, `https://${HOST}`);
     const history = { replaceState: (_state, _title, url) => { location.href = url; } };
     runInNewContext(script, {
-      URL, URLSearchParams, window, location,
+      URL, URLSearchParams, CustomEvent, window, location,
       document: { referrer, addEventListener: (event, listener) => listeners.set(event, listener) },
       history,
       setTimeout() {},

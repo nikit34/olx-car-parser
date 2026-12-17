@@ -1866,5 +1866,47 @@ await check("a Standvirtual link to a car we priced under its OLX twin still get
   } finally { valuationsDoc = {}; }
 });
 
+await check("valuation shows up to three live comparables for the same model and year", async () => {
+  const slug = "renault-clio", year = 2018;
+  const car = { ms: slug, y: year, fu: "Diesel", km: 100000, p: 9000, fm: 9500, fl: 8000, fh: 11000 };
+  valuationsDoc = { v: 3, cars: {
+    Subject: { ...car, t: "The evaluated car" },
+    NearKm: { ...car, t: "Clio close in mileage", km: 99000, dom: 12, sv: 1 },
+    FarKm: { ...car, t: "Clio higher mileage", km: 140000, dom: 9 },
+    OldKm: { ...car, t: "Clio highest mileage", km: 270000, dom: 13 },
+    Petrol: { ...car, t: "Clio petrol", fu: "Gasolina", dom: 1 },
+    WrongYear: { ...car, t: "Clio wrong year", y: year + 1 },
+    WrongModel: { ...car, t: "Not a Clio", ms: "audi-a3" },
+    Broken: { ...car, t: "Broken Clio", hb: "avaria" },
+  }, alias: { TwinId: ["Subject", 8800, 1] } };
+  env.GA4_MEASUREMENT_ID = "G-TESTONLY";
+  const comparableRows = page => Array.from(
+    (page.match(/<section class="valuation-comparables"[\s\S]*?<\/section>/)?.[0] || "")
+      .matchAll(/-ID([A-Za-z0-9]+)\.html/g), match => match[1]);
+  try {
+    for (const id of ["Subject", "TwinId"]) {
+      const page = await (await get(`/pt/avaliar?q=${id}`)).text();
+      assert(comparableRows(page).join() === "NearKm,FarKm,OldKm",
+        "listing comparables should exclude the subject (including its twin) and prefer similar fuel and mileage");
+      assert(page.includes('https://www.standvirtual.com/carros/anuncio/clio-close-in-mileage-IDNearKm.html'),
+        "the marketplace address does not match the comparable");
+      assert(page.includes('valuation_comparable_open') && page.includes('"valuation_path":"listing"'),
+        "listing comparables lack their analytics");
+    }
+    fetched.length = 0;
+    const spec = await (await get(`/pt/avaliar?modelo=${slug}&ano=${year}`)).text();
+    assert(!fetched.some(u => u.includes("valuations.json")), "the model estimate fetched the whole listings feed");
+    assert(comparableRows(spec).join() === "Petrol,FarKm,NearKm", "model estimates should show recent listings");
+    assert(spec.includes('valuation_comparables_view') && spec.includes('"valuation_path":"model"'),
+      "model comparables lack their analytics");
+    const sparse = await (await get(`/pt/avaliar?modelo=${slug}&ano=${year + 1}`)).text();
+    assert(comparableRows(sparse).join() === "WrongYear", "the block should show only real matches");
+    valuationsDoc = { v: 3, cars: {} };
+    const empty = await (await get(`/pt/avaliar?modelo=${slug}&ano=${year}`)).text();
+    assert(empty.includes('Preço mediano (pedido)') && !empty.includes('valuation_comparables_view'),
+      "the valuation should survive an empty listings feed without counting a block");
+  } finally { valuationsDoc = {}; delete env.GA4_MEASUREMENT_ID; }
+});
+
 console.log(failures ? `\n${failures} check(s) FAILED` : "\nall route checks passed");
 process.exit(failures ? 1 : 0);

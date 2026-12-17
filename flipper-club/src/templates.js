@@ -464,6 +464,15 @@ h1.hero-title{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:5
 .gauge-track{position:relative;height:8px;border-radius:999px;background:linear-gradient(90deg,#E4F2E9,#EEEBE5);}
 .gauge-pin{position:absolute;top:-3px;width:14px;height:14px;border-radius:50%;background:#177A47;border:3px solid #fff;box-shadow:0 2px 6px rgba(20,24,29,0.3);transform:translateX(-50%);}
 .side-foot{text-align:center;font-size:12px;color:#9A9FA8;margin-top:12px;line-height:1.5;}
+.valuation-comparables{margin-top:20px;padding-top:16px;border-top:1px solid #E8E6E1;}
+.valuation-comparables h2{font-family:'Space Grotesk',sans-serif;font-size:16px;margin:0 0 4px;}
+.valuation-comparables p{font-size:13px;color:#5B606B;margin:0 0 10px;}
+.valuation-comparables ul{display:grid;gap:6px;list-style:none;padding:0;margin:0;}
+.valuation-comparables a{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #E8E6E1;border-radius:10px;background:#F9F8F5;color:#16181D;text-decoration:none;}
+.valuation-comparables a:hover,.valuation-comparables a:focus-visible{background:#E4F2E9;border-color:#94BDAD;}
+.valuation-comparables .name{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere;}
+.valuation-comparables .meta{display:block;font-size:12px;color:#5B606B;margin-top:3px;}
+.valuation-comparables .asking{font:700 13px var(--mono);color:#0F5C35;white-space:nowrap;}
 
 .exclusive{display:flex;align-items:center;gap:9px;margin:14px 0 4px;padding:11px 13px;border-radius:11px;background:#16181D;}
 .exclusive .x{font-size:12.5px;color:#D6DAE0;line-height:1.4;}
@@ -962,6 +971,7 @@ gtag('js',new Date());
       awaitingConsentForCampaign = false;
       configureAnalytics();
     }
+    window.dispatchEvent(new CustomEvent('fc:analytics-consent', {detail: value}));
   };
   if (!awaitingConsentForCampaign) configureAnalytics();
 })();</script>
@@ -1810,7 +1820,66 @@ const AVALIAR_FAQ = [
            "De anúncios ativos de carros no OLX Portugal e no Standvirtual, recolhidos diariamente. Trabalhamos com preços pedidos, com a mediana e o intervalo interquartil, e com um modelo estatístico para o valor justo. O método completo está publicado na página de metodologia."],
         ];
 
-export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, depositCount, host, builtAt, contact, historyUrl = null, market = null, stats = null, norms = null, acc = null }) {
+function renderValuationComparables(cars) {
+  if (!cars.length) return "";
+  const rows = cars.map((car, index) => {
+    const meta = [car.y, Number.isFinite(car.km) ? fmtKm(car.km) : null, car.fu, car.sv ? "Standvirtual" : "OLX"]
+      .filter(Boolean).join(" · ");
+    return `<li><a href="${escapeHtml(car.url)}" target="_blank" rel="noopener nofollow" data-comparable-position="${index + 1}">
+      <span><span class="name">${escapeHtml(car.t)}</span><span class="meta">${escapeHtml(meta)}</span></span>
+      <span class="asking">${fmtEur(car.p)} <span aria-hidden="true">↗</span></span>
+    </a></li>`;
+  }).join("");
+  return `<section class="valuation-comparables" aria-labelledby="valuation-comparables-title" id="valuation-comparables">
+    <h2 id="valuation-comparables-title">Anúncios comparáveis</h2>
+    <p>Preços pedidos em anúncios ativos</p>
+    <ul role="list">${rows}</ul>
+  </section>`;
+}
+
+function valuationComparablesAnalytics(path, count) {
+  if (!GA4_MEASUREMENT_ID || !count) return "";
+  const params = JSON.stringify({ market: "pt", valuation_path: path, comparable_count: count });
+  return `<script>(function(){
+  const block = document.getElementById('valuation-comparables');
+  if (!block || typeof gtag !== 'function') return;
+  const params = ${params};
+  let allowed = false, inView = false, seen = false;
+  try { allowed = localStorage.getItem('fc_consent') === 'granted'; } catch (e) {}
+  const recordView = () => {
+    if (!allowed || seen) return;
+    seen = true;
+    gtag('event', 'valuation_comparables_view', params);
+    observer?.disconnect();
+  };
+  const checkView = () => {
+    if (inView && document.visibilityState === 'visible') recordView();
+  };
+  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([entry]) => {
+    inView = entry.intersectionRatio >= 0.5;
+    checkView();
+  }, {threshold: 0.5}) : null;
+  observer?.observe(block.querySelector('[data-comparable-position]'));
+  window.addEventListener('fc:analytics-consent', event => {
+    allowed = event.detail === 'granted';
+    checkView();
+  });
+  document.addEventListener('visibilitychange', checkView);
+  const recordOpen = event => {
+    const link = event.target.closest('[data-comparable-position]');
+    if (!link || !allowed) return;
+    recordView();
+    gtag('event', 'valuation_comparable_open', {
+      ...params, position: Number(link.dataset.comparablePosition),
+      marketplace: link.hostname === 'www.standvirtual.com' ? 'standvirtual' : 'olx'
+    });
+  };
+  block.addEventListener('click', recordOpen);
+  block.addEventListener('auxclick', event => { if (event.button === 1) recordOpen(event); });
+})();</script>`;
+}
+
+export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, comparables = [], depositCount, host, builtAt, contact, historyUrl = null, market = null, stats = null, norms = null, acc = null }) {
   const to = (contact || "").trim();
   const mailto = to
     ? `mailto:${encodeURIComponent(to)}?subject=Avaliar%20o%20meu%20carro`
@@ -1818,6 +1887,7 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, depo
     : "";
 
   const g = GRADE_COLORS.green, amber = GRADE_COLORS.amber, rd = GRADE_COLORS.red;
+  const comparableBlock = renderValuationComparables(comparables);
 
   let result = "";
   if (rec) {
@@ -1938,6 +2008,7 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, depo
           <div class="gauge-track"><div class="gauge-pin" style="left:${gaugePos}%;"></div></div>
         </div>
         ${importBanner}
+        ${comparableBlock}
         ${cutBlock}
         ${faultBlock}
         ${sellLine}
@@ -1990,6 +2061,7 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, depo
           <div class="gauge-track"><div class="gauge-pin" style="left:${pin}%;"></div></div>
         </div>
         ${caveat}${sl}
+        ${comparableBlock}
         <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
           <a class="btn-outline" style="padding:11px 16px;font-size:14px;" href="/pt/preco/${encodeURIComponent(spec.slug)}">Ver preço por ano&nbsp;→</a>
           <a class="btn-dark" style="padding:11px 16px;font-size:14px;" href="/pt/avaliar">Tens o anúncio? Cola o link</a>
@@ -2140,7 +2212,8 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, depo
       ? `${rec.t}: preço justo e avaliação`
       : "Quanto vale o meu carro? Avaliação grátis de carros usados",
     description: "Cola o link de qualquer anúncio OLX ou StandVirtual e sabe o preço justo do carro, quanto poupas ou pagas a mais, e se tem ISV por pagar. Avaliação independente e grátis.",
-    body: body + valuation, zone: "all", nav: "avaliar", depositCount, index: isBare, jsonLd,
+    body: body + valuation + valuationComparablesAnalytics(rec ? "listing" : "model", comparables.length),
+    zone: "all", nav: "avaliar", depositCount, index: isBare, jsonLd,
     host, canonical: origin ? `${origin}/pt/avaliar` : null,
   });
 }
