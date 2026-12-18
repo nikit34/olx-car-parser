@@ -3,6 +3,8 @@ const GUIDE_SEGMENTS = new Set(["guias", "ratgeber", "guides", "guide"]);
 const REGION_SEGMENTS = new Set(["regionen", "regions", "regioni"]);
 const MODEL_SEGMENTS = new Set(["preco", "preis", "cote", "prezzo"]);
 
+export const GOOGLE_CORE_SINCE = "2026-12-04";
+
 let ENABLED = true;
 export function setGoogleCore(v) {
   ENABLED = String(v == null ? "" : v).trim().toLowerCase() !== "off";

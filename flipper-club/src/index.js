@@ -35,7 +35,7 @@
 // GitHub Release and caches it in KV for 15 min. A missing/broken feed renders a
 // degraded banner (no fake data).
 
-import { setGoogleCore, setGoogleCoreModels, googleCoreSlugs, googleCorePath } from "./google-core.js";
+import { setGoogleCore, setGoogleCoreModels, googleCoreSlugs, googleCorePath, googleCoreEnabled, GOOGLE_CORE_SINCE } from "./google-core.js";
 import {
   renderGrid, renderCarPage, renderInfo,
   renderLanding,
@@ -469,6 +469,7 @@ const worker = {
       if (pathname === "/sitemap.xml" && method === "GET") return handleSitemapIndex(request, env, url);
       if (pathname === "/sitemap-moved.xml" && method === "GET") return handleMovedSitemap(request, env, url);
       if (pathname === "/sitemap-core.xml" && method === "GET") return handleCoreSitemap(request, env, url);
+      if (pathname === "/sitemap-noindex.xml" && method === "GET") return handleNoindexSitemap(request, env, url);
       if (pathname === "/robots.txt" && method === "GET") return handleRobots(request, env, url);
       if (pathname === "/llms.txt" && method === "GET") return handleLlmsTxt(request, env, url);
 
@@ -2040,6 +2041,29 @@ async function handleCoreSitemap(request, env, url) {
   return urlsetResponse(rows);
 }
 
+async function handleNoindexSitemap(request, env, url) {
+  if (!googleCoreEnabled()) return urlsetResponse([]);
+  const base = `https://${url.host}`;
+  const lm = `<lastmod>${GOOGLE_CORE_SINCE}</lastmod>`;
+  const mdoc = await getModels(env);
+  const core = googleCoreSlugs(mdoc && mdoc.models, mdoc && mdoc.built_at);
+  const rows = (await ptSitemapEntries(env, base))
+    .filter(e => !googleCorePath(e.path, core))
+    .map(e => `<url><loc>${base}${e.path}</loc>${lm}</url>`);
+  for (const loc of liveLocales()) {
+    try {
+      const { paths } = await intlSitemapEntries(env, loc);
+      for (const u of paths) {
+        if (googleCorePath(u.path)) continue;
+        rows.push(`<url><loc>${base}${u.path}</loc>${lm}</url>`);
+      }
+    } catch (err) {
+      console.warn(`noindex sitemap ${loc.code} error`, err && err.message);
+    }
+  }
+  return urlsetResponse(rows);
+}
+
 async function handleMovedSitemap(request, env, url) {
   const base = `https://${url.host}`;
   const entries = await ptSitemapEntries(env, base);
@@ -2332,6 +2356,7 @@ async function handleRobots(request, env, url) {
     ...liveLocales().map(l => `Sitemap: https://${url.host}${l.prefix}/sitemap.xml`),
     `Sitemap: https://${url.host}/sitemap-moved.xml`,
     `Sitemap: https://${url.host}/sitemap-core.xml`,
+    `Sitemap: https://${url.host}/sitemap-noindex.xml`,
     // Not a search-ranking signal — no engine ranks on it. It is an
     // agent-readiness convenience: a single fetch that tells a tool-using
     // model what this site holds and how to reach it.

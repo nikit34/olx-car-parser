@@ -666,7 +666,9 @@ await check("robots and llms.txt publish the live locales", async () => {
     `robots does not name the moved-address map: ${sitemaps.join(" | ")}`);
   assert(sitemaps.includes(`Sitemap: https://${HOST}/sitemap-core.xml`),
     `robots does not name the core map: ${sitemaps.join(" | ")}`);
-  assert(sitemaps.length === 7, `robots advertises ${sitemaps.length} sitemaps, expected the index, four markets, the moved map and the core map`);
+  assert(sitemaps.includes(`Sitemap: https://${HOST}/sitemap-noindex.xml`),
+    `robots does not name the noindex map: ${sitemaps.join(" | ")}`);
+  assert(sitemaps.length === 8, `robots advertises ${sitemaps.length} sitemaps, expected the index, four markets, the moved map, the core map and the noindex map`);
   const index = await body("/sitemap.xml");
   const children = [...index.matchAll(/<sitemap><loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
   assert(children[0] === "/pt/sitemap.xml", `the index does not lead with Portuguese: ${children[0]}`);
@@ -712,10 +714,11 @@ await check("with INTL_LOCALES unset the locale prefixes do not exist", async ()
   }
   const robots = await body("/robots.txt", envOff);
   const sitemaps = robots.split("\n").filter(l => l.startsWith("Sitemap:"));
-  assert(sitemaps.length === 4 && sitemaps[0] === `Sitemap: https://${HOST}/sitemap.xml`
+  assert(sitemaps.length === 5 && sitemaps[0] === `Sitemap: https://${HOST}/sitemap.xml`
     && sitemaps[1] === `Sitemap: https://${HOST}/pt/sitemap.xml`
     && sitemaps[2] === `Sitemap: https://${HOST}/sitemap-moved.xml`
-    && sitemaps[3] === `Sitemap: https://${HOST}/sitemap-core.xml`,
+    && sitemaps[3] === `Sitemap: https://${HOST}/sitemap-core.xml`
+    && sitemaps[4] === `Sitemap: https://${HOST}/sitemap-noindex.xml`,
     `robots has ${sitemaps.length} Sitemap lines with no locales live: ${sitemaps.join(" | ")}`);
   const index = await body("/sitemap.xml", envOff);
   const children = [...index.matchAll(/<sitemap><loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
@@ -1046,6 +1049,15 @@ await check("de/fr/it open to Google only their hubs, guides and regions", async
     assert(core.includes(`<loc>https://${HOST}${p}</loc>`), `core map lacks ${p}`);
   }
   assert(!/\/de\/preis\/[^<]+<\/loc>/.test(core), "core map lists a German model page");
+  const hiddenMap = await body("/sitemap-noindex.xml");
+  const hiddenLocs = new Set([...hiddenMap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname));
+  const deHidden = locs.filter(p => !googleCorePath(p));
+  const left = deHidden.filter(p => !hiddenLocs.has(p));
+  assert(left.length === 0, `${left.length} hidden de pages are missing from the noindex map, e.g. ${left.slice(0, 3).join(", ")}`);
+  assert(locs.filter(p => googleCorePath(p)).every(p => !hiddenLocs.has(p)), "the noindex map lists a de core page");
+  for (const cc of ["fr", "it"]) {
+    assert([...hiddenLocs].some(p => p.startsWith(`/${cc}/`)), `the noindex map has no ${cc} pages`);
+  }
   console.log(`       (${open} of ${locs.length} de sitemap pages open to Google)`);
 });
 
