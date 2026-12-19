@@ -12,7 +12,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import worker from "../../flipper-club/src/index.js";
-import { yearPageYears, liquidityOk, depreciationSlugs, comparePairs, isoWeek, isoWeekStart, missingWeeks, DUELS, isoWeekMonth, monthlyCuts, importSlugs, venderOk, publishedYearPages, yearCarsShard, waveN, setWave, waveSlugs } from "../../flipper-club/src/seo-pages.js";
+import { yearPageYears, liquidityOk, liqWaveN, depreciationSlugs, comparePairs, isoWeek, isoWeekStart, missingWeeks, DUELS, isoWeekMonth, monthlyCuts, importSlugs, venderOk, publishedYearPages, yearCarsShard, waveN, setWave, waveSlugs } from "../../flipper-club/src/seo-pages.js";
 import { GUIDES } from "../../flipper-club/src/guides.js";
 import { googleCorePath, googleCoreSlugs, GOOGLE_CORE_SINCE } from "../../flipper-club/src/google-core.js";
 import { REPORT_PATH, REPORT_UPDATED } from "../../flipper-club/src/sinistro.js";
@@ -390,9 +390,21 @@ await check("the depreciation curve has a JSON twin", async () => {
 });
 
 await check("generated pages outside the published set 404", async () => {
+  assert((await get("/pt/depreciacao/marca-que-nao-existe")).status === 404,
+    "served a depreciation page for a model we do not have");
+  assert((await get("/pt/depreciacao/marca-que-nao-existe.json")).status === 404,
+    "served depreciation JSON for a model we do not have");
   const notDep = slugs.find(s => !depreciationSlugs(models).includes(s));
-  assert((await get(`/pt/depreciacao/${notDep}`)).status === 404, "served a depreciation page with no curve");
-  assert((await get(`/pt/depreciacao/${notDep}.json`)).status === 404, "served JSON for a curve we do not publish");
+  if (notDep) {
+    const away = await get(`/pt/depreciacao/${notDep}`);
+    assert(away.status === 301 && new URL(away.headers.get("location")).pathname === `/pt/preco/${notDep}`,
+      `a live model with no curve answered ${away.status}, not a redirect to its model page`);
+    const awayJson = await get(`/pt/depreciacao/${notDep}.json`);
+    assert(awayJson.status === 301 && new URL(awayJson.headers.get("location")).pathname === `/pt/preco/${notDep}.json`,
+      `the JSON of a model with no curve answered ${awayJson.status}`);
+  } else {
+    console.log("       every model in this blob has a curve, so the redirect stays unchecked here");
+  }
   assert((await get("/pt/comparar/volkswagen-golf-vs-volkswagen-golf")).status === 404, "served a self-comparison");
   assert((await get("/pt/mercado/indice/1999-w03")).status === 404, "served an index week we never recorded");
   assert((await get("/pt/mercado/indice/lixo")).status === 404, "served a malformed index week");
@@ -1155,8 +1167,7 @@ await check("the liquidity layer is staged on its own knob, not the price wave",
   const liqCapped = { ...priceWaved, LIQ_WAVE_MODELS: "1" };
   const deepest = Object.entries(models)
     .filter(([, r]) => liquidityOk(r))
-    .sort((a, b) => ((b[1].lq && b[1].lq.n) || 0) - ((a[1].lq && a[1].lq.n) || 0)
-                 || (a[0] < b[0] ? -1 : 1))[0][0];
+    .sort((a, b) => liqWaveN(b[1]) - liqWaveN(a[1]) || (a[0] < b[0] ? -1 : 1))[0][0];
   assert((await g(`/pt/liquidez/${deepest}`, liqCapped)).status === 200,
     "the liquidity wave hid its own deepest model");
   const hidden = Object.keys(models).find(s2 => s2 !== deepest && liquidityOk(models[s2]));
