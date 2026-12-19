@@ -174,6 +174,28 @@ class TestSaveListingPhotos:
         assert save_listing_photos(db_session, "abc", []) == 0
         assert save_listing_photos(db_session, "abc", None) == 0
 
+    def test_load_photo_hashes_asked_about_more_ids_than_a_statement_binds(self, db_session):
+        """Декабрь 2026: поиск перевыставленных падал на лимите в 65535
+        параметров, а прогон оставался зеленым, потому что провал уходил в
+        warning."""
+        save_listing_photos(db_session, "abc", [("p1-PT", None)])
+        db_session.flush()
+        row = db_session.query(ListingPhoto).filter_by(photo_id="p1-PT").one()
+        row.phash = "0f1e2d3c4b5a6978"
+        db_session.flush()
+
+        ids = ["abc"] + [f"bulk-{i}" for i in range(70000)]
+        assert load_photo_hashes(db_session, ids) == {"abc": ["0f1e2d3c4b5a6978"]}
+
+    def test_load_photo_hashes_does_not_double_a_gallery_on_repeated_ids(self, db_session):
+        save_listing_photos(db_session, "abc", [("p1-PT", None), ("p2-PT", None)])
+        db_session.flush()
+        for photo_id, value in (("p1-PT", "0f1e2d3c4b5a6978"), ("p2-PT", "1111222233334444")):
+            db_session.query(ListingPhoto).filter_by(photo_id=photo_id).one().phash = value
+        db_session.flush()
+        assert load_photo_hashes(db_session, ["abc", "abc", None, ""]) == {
+            "abc": ["0f1e2d3c4b5a6978", "1111222233334444"]}
+
     def test_load_photo_hashes_skips_unhashed_rows(self, db_session):
         save_listing_photos(db_session, "abc", [("p1-PT", None), ("p2-PT", None)])
         db_session.flush()

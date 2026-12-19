@@ -149,19 +149,35 @@ def find_pairs(by_listing: dict[str, list[str]],
     return out
 
 
+MAX_IDS_PER_QUERY = 20_000
+
+
 def load_photo_hashes(session, olx_ids=None) -> dict[str, list[str]]:
-    """``{olx_id: [phash, ...]}`` for hashed photos, gallery order preserved."""
+    """``{olx_id: [phash, ...]}`` for hashed photos, gallery order preserved.
+
+    Asked about a set of listings, the lookup runs in batches: a driver binds
+    at most 65535 parameters per statement, and the Portuguese corpus passed
+    that in December 2026, which stopped the re-listing search outright. Each
+    id lands in exactly one batch, so a gallery is never read twice.
+    """
     from src.models.photo import ListingPhoto
 
-    q = (session.query(ListingPhoto.olx_id, ListingPhoto.phash)
-         .filter(ListingPhoto.phash.isnot(None))
-         .order_by(ListingPhoto.olx_id, ListingPhoto.pos))
-    if olx_ids is not None:
-        ids = list(olx_ids)
-        if not ids:
-            return {}
-        q = q.filter(ListingPhoto.olx_id.in_(ids))
+    def rows(ids=None):
+        q = (session.query(ListingPhoto.olx_id, ListingPhoto.phash)
+             .filter(ListingPhoto.phash.isnot(None))
+             .order_by(ListingPhoto.olx_id, ListingPhoto.pos))
+        return q if ids is None else q.filter(ListingPhoto.olx_id.in_(ids))
+
     out: dict[str, list[str]] = defaultdict(list)
-    for olx_id, phash in q:
-        out[olx_id].append(phash)
+    if olx_ids is None:
+        for olx_id, phash in rows():
+            out[olx_id].append(phash)
+        return dict(out)
+
+    ids = list(dict.fromkeys(i for i in olx_ids if i))
+    if not ids:
+        return {}
+    for start in range(0, len(ids), MAX_IDS_PER_QUERY):
+        for olx_id, phash in rows(ids[start:start + MAX_IDS_PER_QUERY]):
+            out[olx_id].append(phash)
     return dict(out)

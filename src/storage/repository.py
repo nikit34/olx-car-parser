@@ -754,14 +754,8 @@ def _mileage_agrees(a, b, tolerance: float = SAME_PLATFORM_KM_TOLERANCE) -> bool
 
 def _photo_hashes_for(session: Session, olx_ids) -> dict:
     """``{olx_id: [phash, ...]}`` for the listings about to be compared."""
-    ids = list({i for i in olx_ids if i})
-    if not ids:
-        return {}
     from src.analytics.photo_match import load_photo_hashes
-    out: dict[str, list[str]] = {}
-    for chunk in _chunked(ids, _MAX_BIND_PARAMS):
-        out.update(load_photo_hashes(session, chunk))
-    return out
+    return load_photo_hashes(session, olx_ids)
 
 
 def _same_car_evidence(a_hashes, b_hashes, a_km, b_km,
