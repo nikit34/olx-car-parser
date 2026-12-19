@@ -3,7 +3,7 @@ import worker from "../../flipper-club/src/index.js";
 import "../../flipper-club/src/intl-facets.js";
 import { publishedCells, yearPageYears } from "../../flipper-club/src/seo-pages.js";
 import { LOCALES } from "../../flipper-club/src/i18n.js";
-import { intlFacetKeys, regionKeys } from "../../flipper-club/src/intl-facets.js";
+import { intlFacetKeys, regionKeys, facetPath } from "../../flipper-club/src/intl-facets.js";
 
 const HOST = "carsbuyer.org";
 
@@ -132,7 +132,8 @@ assert(regions.length >= 3, `fixture has only ${regions.length} regions`);
 assert(fuelTarget && gearTarget && districtTarget, "fixture is missing one of the three cut kinds");
 
 const P = {
-  facet: (code, slug, key) => `${LOCALES[code].prefix}/${LOCALES[code].routes.model}/${slug}/${key}`,
+  facet: (code, slug, key) => facetPath(LOCALES[code], slug, key),
+  rawFacet: (code, slug, key) => `${LOCALES[code].prefix}/${LOCALES[code].routes.model}/${slug}/${key}`,
   region: (code, key) => `${LOCALES[code].prefix}/${LOCALES[code].routes.regions}/${key}`,
   regionHub: code => `${LOCALES[code].prefix}/${LOCALES[code].routes.regions}`,
 };
@@ -160,6 +161,26 @@ await check("every published cut of every model answers 200", async () => {
     if (r.status !== 200) bad.push(`${path} → ${r.status}`);
   }
   assert(!bad.length, `${bad.length} cut pages did not answer 200: ${bad.slice(0, 4).join("; ")}`);
+});
+
+await check("a cut segment is a German word and the Portuguese one still redirects to it", async () => {
+  const renamed = facetTargets.filter(f => P.facet("de", f.slug, f.key) !== P.rawFacet("de", f.slug, f.key));
+  assert(renamed.length, "no cut segment is localised in German, the slug map is not applied");
+  for (const f of renamed) {
+    const seg = P.facet("de", f.slug, f.key).split("/").pop();
+    assert(!/^(gasolina|automatica|manual)$/.test(seg), `${f.key} still reaches German as "${seg}"`);
+    const old = await get(P.rawFacet("de", f.slug, f.key));
+    assert(old.status === 301, `${P.rawFacet("de", f.slug, f.key)} answers ${old.status}, not 301`);
+    assert(String(old.headers.get("location") || "").endsWith(P.facet("de", f.slug, f.key)),
+      `${f.key} redirects to ${old.headers.get("location")}`);
+    const twin = await get(`${P.rawFacet("de", f.slug, f.key)}.json`);
+    assert(twin.status === 301, `the JSON twin of ${f.key} answers ${twin.status}, not 301`);
+  }
+  for (const code of ["fr", "it"]) {
+    const sample = P.facet(code, fuelTarget.slug, fuelTarget.key);
+    assert(sample === P.rawFacet(code, fuelTarget.slug, fuelTarget.key),
+      `${code} was not asked for, but its cut segment changed to ${sample}`);
+  }
 });
 
 await check("the three cut kinds each say what they are comparing against", async () => {

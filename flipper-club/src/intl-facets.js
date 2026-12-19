@@ -32,6 +32,28 @@ const REGION_PREPOSITION = {
 
 const REGION_PREPOSITION_DEFAULT = { de: "in", fr: "en", it: "in", pt: "em" };
 
+const FACET_SLUGS = {
+  de: { gasolina: "benzin", automatica: "automatik", manual: "schaltgetriebe" },
+};
+
+function locCode(loc) {
+  return loc && loc.code ? loc.code : String(loc || "");
+}
+
+function facetSlug(loc, key) {
+  const map = FACET_SLUGS[locCode(loc)];
+  return (map && map[key]) || key;
+}
+
+function facetKeyFromSlug(loc, slug) {
+  const map = FACET_SLUGS[locCode(loc)];
+  if (!map) return slug;
+  for (const [key, localised] of Object.entries(map)) {
+    if (localised === slug) return key;
+  }
+  return slug;
+}
+
 const STRINGS = {
   de: {
     "footer.regions": "Preise nach Bundesland",
@@ -553,7 +575,7 @@ function monthSuffix(loc, builtAt) {
 }
 
 export function facetPath(loc, slug, key) {
-  return `${href(loc, "model", slug)}/${encodeURIComponent(key)}`;
+  return `${href(loc, "model", slug)}/${encodeURIComponent(facetSlug(loc, key))}`;
 }
 
 export function regionPath(loc, key) {
@@ -1196,10 +1218,18 @@ async function handleFacet(ctx) {
   const rec = models[params.slug];
   if (!rec) return helpers.notFoundIntl();
   if (!intlInWave(loc, models, params.slug, builtAt)) return helpers.notFoundIntl();
-  const kind = facetKind(rec, params.key);
+  const key = facetKeyFromSlug(loc, params.key);
+  const kind = facetKind(rec, key);
   if (!kind) return helpers.notFoundIntl();
-  const cell = facetCell(rec, kind, params.key);
+  const cell = facetCell(rec, kind, key);
   if (!cell || !(cell.fm > 0) || !(cell.n > 0)) return helpers.notFoundIntl();
+  if (facetSlug(loc, key) !== params.key) {
+    const target = `${facetPath(loc, params.slug, key)}${params.json ? ".json" : ""}`;
+    return new Response(null, {
+      status: 301,
+      headers: { location: `https://${url.host}${target}` },
+    });
+  }
   const siblings = publishedCells(rec, kind);
   if (params.json) {
     return helpers.jsonResponse(intlFacetJson(loc, rec, params.slug, kind, cell, siblings, {
