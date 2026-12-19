@@ -141,25 +141,35 @@ jobs:
           git log --oneline -1
 
       - name: Check the database backup is fresh
+        id: backup_check
         continue-on-error: true
         run: |
           status=/Users/anastasia/olx-backups/status.json
           if [ ! -f "$status" ]; then
-            echo "::warning::no backup status file, the com.olx.backup-db LaunchAgent has never run"
-            exit 0
+            echo "::error::no backup status file, the com.olx.backup-db LaunchAgent has never run"
+            exit 1
           fi
           field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$status" | head -1; }
           ok=$(field last_success)
           state=$(field last_run_state)
           detail=$(field last_run_detail)
           echo "last backup run: $(field last_run) UTC, $state ($detail); last local+remote success: $ok UTC"
+          rc=0
           if [ "$ok" = "never" ] || [ -z "$ok" ]; then
-            echo "::warning::database backup has never reached the .69 replica"
+            echo "::error::database backup has never reached the .69 replica"
+            rc=1
           else
             age_h=$(( ( $(date -u +%s) - $(date -j -u -f '%Y-%m-%d %H:%M:%S' "$ok" +%s) ) / 3600 ))
-            [ "$age_h" -lt 36 ] || echo "::warning::last database backup that reached the .69 replica is ${age_h}h old"
+            if [ "$age_h" -ge 36 ]; then
+              echo "::error::last database backup that reached the .69 replica is ${age_h}h old"
+              rc=1
+            fi
           fi
-          [ "$state" = "ok" ] || echo "::warning::last database backup run was $state: $detail"
+          if [ "$state" != "ok" ]; then
+            echo "::error::last database backup run was $state: $detail"
+            rc=1
+          fi
+          exit $rc
 
       - name: Set up Python venv
         run: |
@@ -757,3 +767,9 @@ jobs:
           else
             echo "::warning::CF deploy hook POST failed — /analytics will refresh on the next push instead."
           fi
+
+      - name: Fail the run when the database backup is not fresh
+        if: ${{ !cancelled() && steps.backup_check.outcome == 'failure' }}
+        run: |
+          echo "::error::the database backup check failed at the start of this run, see that step"
+          exit 1

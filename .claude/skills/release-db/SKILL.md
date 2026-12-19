@@ -89,8 +89,9 @@ Scheduled by `com.olx.backup-db` (LaunchAgent on the host, 06:20 local, log at
 repo file: `scripts/backup_db.sh` is a copy of it, so after changing one, copy it to the
 other. Each run writes `~/olx-backups/status.json` with `last_run_state` (`ok`,
 `degraded` when only the local copy was made, `failed`) and `last_success`, the last run
-that reached the .69 replica. The scrape workflow reads that file and warns when the
-last run was not `ok` or `last_success` is older than 36 h.
+that reached the .69 replica. The scrape workflow reads that file and turns the run red
+when the last run was not `ok` or `last_success` is older than 36 h: the check itself
+continues on error so the scrape still runs, and the last step of the job fails on it.
 
 `data/.last_backup` is dead: only the pre-2026-09-06 script stamped it, and the check
 read it until 2026-12-19, warning "2505h old" every run while backups were fine.
