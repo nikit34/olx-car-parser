@@ -261,6 +261,10 @@ def test_gsc_signs_a_service_account_assertion_google_would_accept():
             seen.update(payload)
             return 200, json.dumps({"access_token": "t"}).encode()
         seen["headers"] = headers or {}
+        if url == md.INSPECT_API:
+            return 200, json.dumps({"inspectionResult": {"indexStatusResult": {
+                "coverageState": "Submitted and indexed",
+                "indexingState": "INDEXING_ALLOWED"}}}).encode()
         return 200, json.dumps({"rows": []}).encode()
 
     lines, warns = md.gsc_summary(post, adc, dt.date(2026, 9, 13))
@@ -405,3 +409,56 @@ def test_search_console_is_read_on_an_ordinary_weekday(monkeypatch, capsys):
     assert asked == [wednesday.date()], (
         "в будний день Search Console не запрашивали, значит замер снова ждет понедельника")
     assert "Search Console" in capsys.readouterr().out
+
+
+def _panel_post(by_url):
+    def post(url, payload, headers=None, timeout=30):
+        target = payload.get("inspectionUrl")
+        answer = by_url.get(target)
+        if answer is None:
+            return 503, b'{"error": {"message": "backend"}}'
+        return 200, json.dumps({"inspectionResult": {"indexStatusResult": answer}}).encode()
+    return post
+
+
+def test_coverage_panel_counts_states_and_pages_closed_by_the_tag():
+    panel = (("ядро", "https://a/core"), ("закрыто", "https://a/hidden"))
+    post = _panel_post({
+        "https://a/core": {"coverageState": "Submitted and indexed",
+                           "indexingState": "INDEXING_ALLOWED"},
+        "https://a/hidden": {"coverageState": "Excluded by 'noindex' tag",
+                             "indexingState": "BLOCKED_BY_META_TAG"},
+    })
+    lines, warns = md.coverage_summary(post, {}, panel)
+    assert warns == []
+    assert "закрыто тегом 1" in lines[0], lines[0]
+    body = "\n".join(lines[1:])
+    assert "ядро: Submitted and indexed — 1" in body
+    assert "закрыто: Excluded by 'noindex' tag — 1" in body
+
+
+def test_coverage_panel_that_answers_for_nobody_warns_instead_of_reporting_zero():
+    panel = (("ядро", "https://a/core"), ("закрыто", "https://a/hidden"))
+    lines, warns = md.coverage_summary(_panel_post({}), {}, panel)
+    assert warns, "вся панель молчит, а предупреждения нет"
+    assert "не проверился ни один адрес" in lines[0]
+    assert "закрыто тегом 0" not in " ".join(lines), (
+        "молчание панели выдано за ноль закрытых страниц")
+
+
+def test_coverage_panel_says_when_only_part_of_it_answered():
+    panel = (("ядро", "https://a/core"), ("закрыто", "https://a/hidden"))
+    post = _panel_post({"https://a/core": {"coverageState": "Submitted and indexed",
+                                           "indexingState": "INDEXING_ALLOWED"}})
+    lines, warns = md.coverage_summary(post, {}, panel)
+    assert warns, "половина панели не ответила, а предупреждения нет"
+    assert any("не проверились: 1" in line for line in lines)
+
+
+def test_every_panel_address_is_a_carsbuyer_page_in_a_known_zone():
+    zones = {zone for zone, _ in md.COVERAGE_PANEL}
+    assert zones == {"ядро", "закрыто"}, zones
+    for zone, url in md.COVERAGE_PANEL:
+        assert url.startswith("https://carsbuyer.org/"), url
+    assert len(md.COVERAGE_PANEL) == len({url for _, url in md.COVERAGE_PANEL}), (
+        "в панели есть повторы, значит замер считает один адрес дважды")

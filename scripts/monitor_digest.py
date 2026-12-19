@@ -426,6 +426,59 @@ def ctr(bucket):
     return (bucket["clicks"] / bucket["impr"] * 100) if bucket["impr"] else 0.0
 
 
+INSPECT_API = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"
+
+COVERAGE_PANEL = (
+    ("ядро", "https://carsbuyer.org/pt"),
+    ("ядро", "https://carsbuyer.org/pt/precos"),
+    ("ядро", "https://carsbuyer.org/pt/preco/volkswagen-golf"),
+    ("ядро", "https://carsbuyer.org/de/preise"),
+    ("ядро", "https://carsbuyer.org/fr/prix"),
+    ("ядро", "https://carsbuyer.org/it/prezzi"),
+    ("закрыто", "https://carsbuyer.org/de/preis/volkswagen-golf"),
+    ("закрыто", "https://carsbuyer.org/fr/cote/renault-clio"),
+    ("закрыто", "https://carsbuyer.org/it/prezzo/fiat-punto"),
+    ("закрыто", "https://carsbuyer.org/it/prezzo/audi-q2"),
+)
+
+BLOCKING_STATES = ("BLOCKED_BY_META_TAG", "BLOCKED_BY_HTTP_HEADER")
+
+
+def gsc_inspect(post, headers, url):
+    status, body = post(INSPECT_API, {"inspectionUrl": url, "siteUrl": GSC_SITE}, headers)
+    if status != 200:
+        return None, google_error(status, body)
+    try:
+        return json.loads(body)["inspectionResult"]["indexStatusResult"], None
+    except Exception:
+        return None, f"HTTP {status}, в ответе нет indexStatusResult"
+
+
+def coverage_summary(post, headers, panel=COVERAGE_PANEL):
+    seen, blocked, failed = {}, 0, []
+    for zone, url in panel:
+        res, why = gsc_inspect(post, headers, url)
+        if res is None:
+            failed.append(f"{url} — {why}")
+            continue
+        state = res.get("coverageState") or "Google не назвал причину"
+        seen[(zone, state)] = seen.get((zone, state), 0) + 1
+        if res.get("indexingState") in BLOCKING_STATES:
+            blocked += 1
+    if not seen:
+        why = failed[0] if failed else "причина не известна"
+        return (["Покрытие панели: не проверился ни один адрес"],
+                [f"Проверка покрытия молчит по всей панели — {why}"])
+    lines = [f"Покрытие панели ({len(panel)} адресов), закрыто тегом {blocked}:"]
+    for (zone, state), n in sorted(seen.items(), key=lambda kv: (-kv[1], kv[0])):
+        lines.append(f"• {zone}: {state} — {n}")
+    warns = []
+    if failed:
+        lines.append(f"• не проверились: {len(failed)}")
+        warns.append("Проверка покрытия не ответила по части панели: " + "; ".join(failed[:2]))
+    return lines, warns
+
+
 def gsc_summary(post, adc_json, today):
     if not adc_json:
         return ["Search Console: нет доступа (GSC_ADC_JSON)"], ["Search Console: секрет GSC_ADC_JSON не задан"]
@@ -442,11 +495,13 @@ def gsc_summary(post, adc_json, today):
     if rows is None:
         return [f"Search Console: запрос отклонён — {why}"], [f"Search Console: запрос отклонён — {why}"]
     total, year, vender = summarise_pages(rows)
+    cov_lines, cov_warn = coverage_summary(post, headers)
     return [
         f"Search Console {start.strftime('%d.%m')}–{end.strftime('%d.%m')}: {total['impr']} показов, {total['clicks']} кликов, CTR {ctr(total):.1f}%",
         f"• страницы года: {year['impr']} показов, CTR {ctr(year):.1f}% (цель > 1.5%)",
         f"• /vender: {vender['impr']} показов, {vender['clicks']} кликов",
-    ], []
+        *cov_lines,
+    ], cov_warn
 
 
 CF_GRAPHQL = "https://api.cloudflare.com/client/v4/graphql"
