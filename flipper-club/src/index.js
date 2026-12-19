@@ -82,7 +82,8 @@ import { intlModelCurveLinks } from "./intl-curves.js";
 import "./intl-compare.js";
 import "./intl-guides.js";
 import { handleReport, isReportPath } from "./reports.js";
-import { REPORT_PATH, REPORT_UPDATED, REPORT_LEAD_TTL_SEC, reportAttribution, renderReportOffer, parseReportOrder } from "./sinistro.js";
+import { REPORT_PATH, REPORT_UPDATED, REPORT_LEAD_TTL_SEC, reportAttribution, reportPrefill, renderReportOffer, parseReportOrder } from "./sinistro.js";
+import { VALOR_PATH, VALOR_UPDATED, renderValorVenal, parseValorQuery, marketOnDate } from "./valor-venal.js";
 
 const ZONES = ["norte", "centro", "sul", "all"];
 
@@ -102,7 +103,7 @@ const PRODUCT_PATHS = new Set([
   // children (/pt/depreciacao/{slug}, /pt/comparar/{a}-vs-{b}, /pt/mercado/indice/{week|month})
   // are prefix-routed above the asset gate.
   "/depreciacao", "/comparar", "/liquidez", "/sobrevalorizados", "/importar", "/vender", "/guias",
-  "/metodologia", "/sobre", "/isv", REPORT_PATH,
+  "/metodologia", "/sobre", "/isv", REPORT_PATH, VALOR_PATH,
   ...Object.values(DUELS).map(d => `/${d.path}`),
 ]);
 
@@ -240,6 +241,7 @@ async function handlePt(request, env, url, pathname, method) {
   if (pathname === "/ir/historico" && method === "GET") return handleHistoryRedirect(request, env, u);
   if (pathname === "/ir/vender" && method === "GET") return handleSellIntent(request, env, u);
   if (pathname === REPORT_PATH && method === "GET") return handleReportOffer(request, env, u);
+  if (pathname === VALOR_PATH && method === "GET") return handleValorVenal(request, env, u);
   if (pathname === REPORT_PATH && method === "POST") return handleReportOrder(request, env, u);
   // Страница приватности публичная и индексируемая: на неё ссылается баннер
   // согласия, и за Basic-Auth она отдавала бы 401 и Googlebot, и человеку.
@@ -1925,6 +1927,7 @@ async function ptSitemapEntries(env, base) {
   add("/pt/sobre", "monthly", "0.6");
   add("/pt/isv", "monthly", "0.6");
   add(`/pt${REPORT_PATH}`, "monthly", "0.7", REPORT_UPDATED);
+  add(`/pt${VALOR_PATH}`, "monthly", "0.7", VALOR_UPDATED);
   add("/pt/guias", "monthly", "0.6", GUIDES_HUB_UPDATED);
   for (const g of GUIDES) {
     if (models || g.audience === "sinistro") {
@@ -2204,6 +2207,7 @@ async function handleLlmsTxt(request, env, url) {
     `- [Preço pedido vs. valor justo estimado](${base}/pt/sobrevalorizados)`,
     `- [Importar da Alemanha: em que modelos a conta fecha](${base}/pt/importar)`,
     `- [Simulador de ISV](${base}/pt/isv)`,
+    `- [Valor venal numa data, grátis: quantos carros do mesmo modelo e ano estavam à venda no OLX e no Standvirtual nesse dia, mediana e intervalo dos preços pedidos. Consulta direta: ${base}/pt/valor-venal?modelo={slug do modelo, como em /pt/preco/{slug}}&ano={ano}&data={AAAA-MM-DD}&km={opcional}](${base}/pt/valor-venal)`,
     `- [Valor de mercado de um carro numa data passada (perda total, valor venal): relatório pago com anúncios comparáveis dessa data](${base}/pt/relatorio-valor-venal)`,
     `- [Perda total: como contestar o valor venal proposto pela seguradora, com acórdãos e passos](${base}/pt/guias/perda-total-contestar-valor-venal)`,
     `- [Quando há perda total: a regra dos 100% e dos 120% do valor venal, com contas](${base}/pt/guias/quando-e-perda-total)`,
@@ -2676,6 +2680,24 @@ async function getValuations(env, country = null) {
   return null;
 }
 
+async function getArchive(env, slug) {
+  const url = `${HOT_DEALS_BASE}/archive_${String(yearCarsShard(slug)).padStart(2, "0")}.json`;
+  try {
+    const r = await fetch(url, {
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 3600, "300-399": 0, "400-499": 0, "500-599": 0 } },
+    });
+    if (!r.ok) {
+      console.warn(`archive fetch ${url} → ${r.status}`);
+      return null;
+    }
+    const data = await parsedBlob(url, r);
+    return data && data.m ? data : null;
+  } catch (err) {
+    console.warn("archive fetch error", url, err && err.message);
+    return null;
+  }
+}
+
 async function getYearCars(env, slug) {
   const url = `${HOT_DEALS_BASE}/yearcars_${String(yearCarsShard(slug)).padStart(2, "0")}.json`;
   try {
@@ -3010,9 +3032,27 @@ function lisbonToday() {
   return new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
 }
 
+async function handleValorVenal(request, env, url) {
+  const today = lisbonToday();
+  const mdoc = await getModels(env);
+  const models = (mdoc && mdoc.models) || {};
+  const q = parseValorQuery(url.searchParams, today, models);
+  let res = null;
+  let missing = false;
+  if (q.ready) {
+    const shard = await getArchive(env, q.slug);
+    if (shard) res = marketOnDate(shard, q.slug, q.year, q.date, q);
+    else missing = true;
+    if (!trafficVerdict(request)) {
+      trackFunnel(env, "valor_check", { path: VALOR_PATH, src: res ? String(res.n) : "missing", detail: `${q.slug}/${q.year}/${q.date}` });
+    }
+  }
+  return publicHtml(renderValorVenal({ host: url.host, today, models, q, res, missing }));
+}
+
 async function handleReportOffer(request, env, url) {
   const sent = url.searchParams.get("ok") === "1";
-  const values = reportAttribution(url, request.headers.get("referer"));
+  const values = { ...reportAttribution(url, request.headers.get("referer")), ...reportPrefill(url.searchParams, lisbonToday()) };
   const why = trafficVerdict(request);
   if (!sent && !why) {
     trackFunnel(env, "report_offer", { path: REPORT_PATH, src: values.pilot_source, detail: values.pilot_partner });

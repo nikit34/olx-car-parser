@@ -42,7 +42,8 @@ WORKER_ASSETS = (
     "valuations.json",
     "models.json",
     "brands_models.json",
-) + tuple(f"yearcars_{i:02d}.json" for i in range(YEAR_CAR_SHARDS))
+) + tuple(f"yearcars_{i:02d}.json" for i in range(YEAR_CAR_SHARDS)) + tuple(
+    f"archive_{i:02d}.json" for i in range(YEAR_CAR_SHARDS))
 MODEL_ARTIFACTS = (
     "price_metrics.json",
     "price_importance.json",

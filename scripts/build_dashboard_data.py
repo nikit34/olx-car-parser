@@ -428,6 +428,22 @@ def _build(db_url: str | None, out_dir: Path) -> dict:
     except ValueError as e:
         print(f"[build]   valuations.json SKIPPED — non-finite value leaked: {e}", flush=True)
 
+    from src.analytics.archive import archive_shards, build_archive
+    try:
+        _arc = build_archive(listings, snapshots)
+        _arc_rows = sum(len(r) for y in _arc["m"].values() for r in y.values())
+        _arc_shards = archive_shards(_arc, built_at)
+        for i, shard in enumerate(_arc_shards):
+            shard_path = out_dir / f"archive_{i:02d}.json"
+            shard_path.write_text(json.dumps(shard, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+            sizes[shard_path.name] = shard_path.stat().st_size
+        print(f"[build]   archive: {_arc_rows:>6} listings over {len(_arc['m'])} models, "
+              f"{len(_arc_shards)} shards, largest "
+              f"{max(sizes[f'archive_{i:02d}.json'] for i in range(len(_arc_shards)))/1e3:.0f} KB",
+              flush=True)
+    except ValueError as e:
+        print(f"[build]   archive SKIPPED — non-finite value leaked: {e}", flush=True)
+
     # models.json — evergreen per-model SEO pages (Tier-3): /preco/{slug}, /precos,
     # /sitemap.xml. Asking-price quantiles per model + per year, PLUS the model's
     # fair-value band (gl/gm/gh) wherever it clears the cheap-tail/ceiling guards.

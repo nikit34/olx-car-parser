@@ -16,6 +16,8 @@ import { yearPageYears, liquidityOk, depreciationSlugs, comparePairs, isoWeek, i
 import { GUIDES } from "../../flipper-club/src/guides.js";
 import { googleCorePath, googleCoreSlugs, GOOGLE_CORE_SINCE } from "../../flipper-club/src/google-core.js";
 import { REPORT_PATH, REPORT_UPDATED } from "../../flipper-club/src/sinistro.js";
+import { VALOR_PATH } from "../../flipper-club/src/valor-venal.js";
+import { fmtEur } from "../../flipper-club/src/templates.js";
 
 const HOST = "carsbuyer.org";
 const RELEASE = "https://github.com/nikit34/olx-car-parser/releases/download/latest-data/models.json";
@@ -67,6 +69,7 @@ const env = {
 // getModels/getDeals go through global fetch; serve the blob from memory and
 // give the deals feed an empty-but-valid answer so the bridges are exercised.
 let valuationsDoc = {};
+let archiveDoc = null;
 const fetched = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
@@ -77,6 +80,13 @@ globalThis.fetch = async (input, init) => {
     const cars = Object.fromEntries(Object.entries(valuationsDoc.cars || {})
       .filter(([, r]) => r.ms && yearCarsShard(r.ms) === Number(shard[1])));
     return new Response(JSON.stringify({ v: valuationsDoc.v, cars }), { status: 200 });
+  }
+  const arc = /\/archive_(\d{2})\.json$/.exec(u);
+  if (arc) {
+    if (!archiveDoc) return new Response("not found", { status: 404 });
+    const m = Object.fromEntries(Object.entries(archiveDoc.m)
+      .filter(([slug]) => yearCarsShard(slug) === Number(arc[1])));
+    return new Response(JSON.stringify({ ...archiveDoc, m }), { status: 200 });
   }
   if (u.includes("import.json")) return new Response(JSON.stringify(idoc), { status: 200 });
   if (u.includes("models.json")) return new Response(JSON.stringify(mdoc), { status: 200 });
@@ -1938,6 +1948,81 @@ await check("valuation shows up to three live comparables for the same model and
     assert(empty.includes('Preço mediano (pedido)') && !empty.includes('valuation_comparables_view'),
       "the valuation should survive an empty listings feed without counting a block");
   } finally { valuationsDoc = {}; delete env.GA4_MEASUREMENT_ID; }
+});
+
+await check("the dated-market tool answers what was for sale on a day", async () => {
+  const slug = "audi-a3";
+  assert(models[slug], `fixture lost ${slug}`);
+  const base = await get(`/pt${VALOR_PATH}`);
+  assert(base.status === 200, `base page → ${base.status}`);
+  const page = await base.text();
+  assert(page.includes('content="index,follow"') && !page.includes('name="googlebot"'),
+    "the tool page must be indexable and inside the Google core");
+  assert(page.includes(`<link rel="canonical" href="https://${HOST}/pt${VALOR_PATH}"`), "canonical missing");
+  assert(page.includes(`<option value="${slug}"`), "the model list does not come from models.json");
+  const map = await (await get("/pt/sitemap.xml")).text();
+  assert(map.includes(`/pt${VALOR_PATH}</loc>`), "the tool is not in the sitemap");
+  const llms = await (await get("/llms.txt")).text();
+  assert(llms.includes(`/pt${VALOR_PATH}?modelo=`), "llms.txt does not explain the query URL");
+
+  archiveDoc = {
+    v: 1, d0: "2026-03-27", built_at: "2026-12-18T06:00:00Z",
+    fl: ["", "Gasolina", "Diesel"], dl: ["Lisboa", "Porto"],
+    m: { [slug]: {
+      "2015": [
+        [-30, 266, 200, 1, 90, 1, 7000],
+        [0, 100, 150, 2, 110, 0, 10000, 70, 9000],
+        [10, 79, 160, 2, 110, 1, 8000],
+        [50, 90, 150, 2, 110, 0, 9500],
+        [60, 80, null, 0, null, null, 11000],
+        [80, 85, 120, 2, 140, 1, 13000, 81, 12500],
+        [81, 120, 140, 2, 110, 0, 12000],
+      ],
+      "2014": [[0, 200, 180, 2, 110, 0, 6000]],
+    } },
+  };
+  try {
+    const q = `/pt${VALOR_PATH}?modelo=${slug}&ano=2015&data=2026-06-15`;
+    const r = await get(q);
+    assert(r.status === 200, `query → ${r.status}`);
+    const res = await r.text();
+    assert(res.includes('content="noindex,follow"'), "a query page must stay out of the index");
+    assert(res.includes("<b>4 anúncios</b>"), "the day count is wrong (gone, future or duplicate cars counted)");
+    assert(res.includes(`<b>${fmtEur(10000)}</b>`), "the median is wrong");
+    assert(res.includes(`<b>${fmtEur(8500)}</b>`) && res.includes(`<b>${fmtEur(11500)}</b>`), "the quartiles are wrong");
+    assert(res.includes(`<b>${fmtEur(9000)}</b>`), "a car should show the price it had on that day");
+    for (const p of [12000, 12500, 8000, 9500]) assert(!res.includes(fmtEur(p)), `${p} should not be on the page`);
+    assert(res.includes("ainda à venda"), "a car still online should say so");
+    assert(res.includes(`${encodeURIComponent("2014")}`) && res.includes(`mediana ${fmtEur(6000)}`), "neighbouring years missing");
+    assert(/href="\/pt\/relatorio-valor-venal\?[^"]*from=valor-venal[^"]*#pedido"/.test(res), "no prefilled report link");
+
+    const near = await (await get(`${q}&km=150000`)).text();
+    assert(near.includes("Havia só 2 anúncios"), "the mileage band is wrong");
+
+    const diesel = await (await get(`${q}&combustivel=diesel&cv=105`)).text();
+    assert(diesel.includes("<b>1 anúncio</b>") && diesel.includes(`<b>${fmtEur(9000)}</b>`),
+      "the fuel and power filters should keep only the 110 cv diesel on that day");
+    assert(diesel.includes("havia 4 anúncios deste modelo e ano"), "a filtered page should say how many it hid");
+    assert(/href="\/pt\/relatorio-valor-venal\?[^"]*versao=Diesel%2C\+105\+cv/.test(diesel), "the filters should reach the report form");
+
+    const none = await (await get(`/pt${VALOR_PATH}?modelo=${slug}&ano=2010&data=2026-06-15`)).text();
+    assert(none.includes("Não encontrámos anúncios"), "an empty day should say so");
+
+    const bad = await get(`/pt${VALOR_PATH}?modelo=${slug}&ano=2015&data=2025-01-01`);
+    const badBody = await bad.text();
+    assert(bad.status === 200 && badBody.includes('role="alert"') && badBody.includes("noindex,follow"),
+      "a date before the archive should be refused on the page");
+
+    archiveDoc = null;
+    const down = await (await get(q)).text();
+    assert(down.includes("O arquivo de anúncios não respondeu"), "a missing archive should not look like an empty day");
+  } finally { archiveDoc = null; }
+
+  const report = await (await get(`/pt${REPORT_PATH}?modelo=Audi%20A3&ano=2015&data=2026-06-15&km=150000&from=valor-venal`)).text();
+  for (const v of ['value="Audi A3"', 'value="2015"', 'value="2026-06-15"', 'value="150000"']) {
+    assert(report.includes(v), `the report form lost ${v}`);
+  }
+  assert(report.includes('name="pilot_source" value="tool"'), "report orders from the tool are not attributed");
 });
 
 console.log(failures ? `\n${failures} check(s) FAILED` : "\nall route checks passed");

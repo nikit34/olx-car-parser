@@ -1216,7 +1216,7 @@ export function layout({ title, body, zone, nav, depositCount, index = false, de
   <div class="footer-in">
     <span class="mono">AVALIAÇÃO INDEPENDENTE&nbsp;· dados de anúncios públicos do OLX e do Standvirtual&nbsp;· estimativas indicativas, não vinculativas&nbsp;· não somos stand</span>
     <span class="mono"><a href="/pt/precos" style="color:#5B606B;">Preços por modelo</a>&nbsp;· <a href="/pt/depreciacao" style="color:#5B606B;">Desvalorização</a>&nbsp;· <a href="/pt/comparar" style="color:#5B606B;">Comparar</a>&nbsp;· <a href="/pt/liquidez" style="color:#5B606B;">Tempo de venda</a>&nbsp;· <a href="/pt/mercado/indice" style="color:#5B606B;">Índice de mercado</a>&nbsp;· <a href="/pt/avaliar" style="color:#5B606B;">Quanto vale o meu carro</a>&nbsp;· <a href="/pt/vender" style="color:#5B606B;">Vender o meu carro</a>&nbsp;· <a href="/pt/guias" style="color:#5B606B;">Guias para vender</a></span>
-    <span class="mono"><a href="/pt/metodologia" style="color:#5B606B;">Metodologia</a>&nbsp;· <a href="/pt/sobre" style="color:#5B606B;">Quem somos</a>&nbsp;· <a href="/pt/isv" style="color:#5B606B;">Simulador ISV</a>&nbsp;· <a href="/pt/relatorio-valor-venal" style="color:#5B606B;">Relatório para perda total</a>&nbsp;· <a href="/pt/importar" style="color:#5B606B;">Importar da Alemanha</a>&nbsp;· <a href="/pt/privacidade" style="color:#5B606B;">Privacidade</a>&nbsp;· Portugal&nbsp;🇵🇹</span>${switcherLine}
+    <span class="mono"><a href="/pt/metodologia" style="color:#5B606B;">Metodologia</a>&nbsp;· <a href="/pt/sobre" style="color:#5B606B;">Quem somos</a>&nbsp;· <a href="/pt/isv" style="color:#5B606B;">Simulador ISV</a>&nbsp;· <a href="/pt/valor-venal" style="color:#5B606B;">Valor venal numa data</a>&nbsp;· <a href="/pt/relatorio-valor-venal" style="color:#5B606B;">Relatório para perda total</a>&nbsp;· <a href="/pt/importar" style="color:#5B606B;">Importar da Alemanha</a>&nbsp;· <a href="/pt/privacidade" style="color:#5B606B;">Privacidade</a>&nbsp;· Portugal&nbsp;🇵🇹</span>${switcherLine}
   </div>
 </footer>`;
   return `<!doctype html>
@@ -1330,7 +1330,7 @@ export function renderLanding({ stats, featured, depositCount, host, corpus = nu
         </div>
         <a class="btn-dark" href="/pt/avaliar" style="font-size:15px;padding:14px 26px;">Avaliar o meu carro&nbsp;&nbsp;→</a>
       </div>
-      <p class="note" style="margin-top:16px;">Recebeste uma proposta por perda total? <a href="/pt/guias/perda-total-contestar-valor-venal" style="color:#177A47;font-weight:600;">Vê como contestar o valor venal</a> ou <a href="/pt/relatorio-valor-venal" style="color:#177A47;font-weight:600;"${analyticsClick("report_cta", { click_source: "home", market: "pt" })}>verifica se há anúncios à data do acidente</a>.</p>
+      <p class="note" style="margin-top:16px;">Recebeste uma proposta por perda total? <a href="/pt/valor-venal" style="color:#177A47;font-weight:600;"${analyticsClick("valor_cta", { click_source: "home", market: "pt" })}>Vê que carros iguais estavam à venda no dia do acidente</a>, <a href="/pt/guias/perda-total-contestar-valor-venal" style="color:#177A47;font-weight:600;">como contestar o valor venal</a> ou <a href="/pt/relatorio-valor-venal" style="color:#177A47;font-weight:600;"${analyticsClick("report_cta", { click_source: "home", market: "pt" })}>pede o relatório para a seguradora</a>.</p>
     </section>
 
     <section class="section" style="padding:24px 22px 70px;">
@@ -2020,7 +2020,7 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, comp
         ${shareRow(`${rec.t || "Viatura"}: pedido ${fmtEur(price)}, justo ${fmtEur(fm)} (${fmtEur(fl)}–${fmtEur(fh)}). Avaliação independente:`, host ? `https://${host}/pt/avaliar?q=${encodeURIComponent(olxId || "")}&utm_source=share&utm_medium=social` : "")}
         ${modelHref ? `<a href="${modelHref}" style="display:block;text-align:center;margin-top:12px;font-size:13.5px;color:#177A47;font-weight:600;">Ver preços deste modelo por ano&nbsp;→</a>` : ""}
         <a href="${sellHref}" style="display:block;text-align:center;margin-top:10px;font-size:13.5px;color:#5B606B;">É o teu carro? Vê por quanto anunciar&nbsp;→</a>
-        <a href="/pt/relatorio-valor-venal" style="display:block;text-align:center;margin-top:8px;font-size:13.5px;color:#5B606B;">Precisas do valor numa data passada, para a seguradora? Relatório datado&nbsp;→</a>
+        <a href="/pt/valor-venal${rec.ms && models && models[rec.ms] && typeof rec.y === "number" ? `?modelo=${encodeURIComponent(rec.ms)}&amp;ano=${rec.y}` : ""}" style="display:block;text-align:center;margin-top:8px;font-size:13.5px;color:#5B606B;">Perda total? Vê que carros iguais estavam à venda no dia do sinistro&nbsp;→</a>
         ${standOfferLink({ from: "anuncio", slug: (rec.ms && models && models[rec.ms]) ? rec.ms : "", year: typeof rec.y === "number" ? rec.y : null,
                            style: "display:block;text-align:center;margin-top:8px;font-size:13.5px;color:#5B606B;",
                            label: "Preferes vendê-lo a um stand? Pede uma proposta" })}
@@ -2068,7 +2068,7 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, comp
         </div>
         ${shareRow(`${mr.b} ${mr.m}${cell ? ` ${cell.y}` : ""}: mediana pedida ${fmtEur(sfm)} (${fmtEur(sfl)}–${fmtEur(sfh)}) no OLX. Avaliação independente:`, host ? `https://${host}/pt/avaliar?modelo=${encodeURIComponent(spec.slug)}${spec.year ? `&ano=${encodeURIComponent(spec.year)}` : ""}&utm_source=share&utm_medium=social` : "")}
         ${spec.vender ? `<a href="/pt/vender/${encodeURIComponent(spec.slug)}" style="display:block;text-align:center;margin-top:12px;font-size:13.5px;color:#177A47;font-weight:600;">Quanto pedir e em quantos dias vende&nbsp;→</a>` : ""}
-        <a href="/pt/relatorio-valor-venal" style="display:block;text-align:center;margin-top:10px;font-size:13.5px;color:#5B606B;">Perda total? O valor deste carro na data do sinistro, em relatório&nbsp;→</a>
+        <a href="/pt/valor-venal?modelo=${encodeURIComponent(spec.slug)}${typeof spec.year === "number" ? `&amp;ano=${spec.year}` : ""}" style="display:block;text-align:center;margin-top:10px;font-size:13.5px;color:#5B606B;">Perda total? Vê que carros iguais estavam à venda no dia do sinistro&nbsp;→</a>
       </div>
       <div class="side-foot">Preços PEDIDOS em anúncios ativos do OLX — estimativa indicativa, não o valor da tua viatura concreta.</div>
       ${sellerHelpBlock({

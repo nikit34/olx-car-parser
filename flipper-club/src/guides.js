@@ -86,7 +86,7 @@ export const GUIDES = [
     audience: "sinistro",
     reportInBody: true,
     published: "2026-11-14",
-    updated: "2026-12-12",
+    updated: "2026-12-18",
     title: "Perda total: como contestar o valor venal proposto pela seguradora",
     h1: "Perda total: como contestar o valor venal da seguradora",
     description: "Recebeste uma proposta de perda total e achas o valor baixo? Confere o valor venal e o salvado, reúne anúncios da data do acidente e vê como responder à seguradora.",
@@ -120,7 +120,7 @@ export const GUIDES = [
       <p class="fc-p">Contam, mas com desconto. No acórdão do Supremo Tribunal de Justiça de 2018, um anúncio do Standvirtual entrou nos factos provados ao lado de uma peritagem e da tabela Eurotax, e o valor fixado foi o do anúncio. Na Relação do Porto, em 2024, o tribunal usou anúncios do Standvirtual e do Autouncle para fixar o valor, mas chamou aos preços pedidos «normalmente sobrevalorizados», e esses anúncios foram vistos um ano depois do acidente. Na Relação de Guimarães, em 2017, dois anúncios não chegaram para afastar a tabela Eurotax da seguradora sem uma peritagem.</p>
       <p class="fc-p">Daí três regras práticas: anúncios da data do sinistro e não de hoje, muitos anúncios e não dois, e uma peritagem quando a diferença justifica o custo.</p>
       <h2 class="fc-h2">Como encontrar anúncios da data do acidente</h2>
-      <p class="fc-p">Alguns anúncios deixam de estar disponíveis entretanto. O Carsbuyer guarda dados do OLX e do Standvirtual desde 27/03/2026, com os preços pedidos e as datas de recolha. O <a href="/relatorio/${REPORT_SAMPLE_TOKEN}" rel="nofollow">relatório público de exemplo</a> mostra 23 Volkswagen Golf VII comparáveis anunciados a 15/10/2026. A mediana dos preços pedidos foi de 9 500 €. Podes consultar a lista de carros, as fontes, os duplicados removidos e as limitações da recolha.</p>`,
+      <p class="fc-p">Alguns anúncios deixam de estar disponíveis entretanto. O Carsbuyer guarda dados do OLX e do Standvirtual desde 27/03/2026, com os preços pedidos e as datas de recolha. Em <a href="/pt/valor-venal">valor venal numa data</a> vês grátis quantos carros do teu modelo e ano estavam à venda no dia do acidente e a mediana dos preços. O <a href="/relatorio/${REPORT_SAMPLE_TOKEN}" rel="nofollow">relatório público de exemplo</a> mostra 23 Volkswagen Golf VII comparáveis anunciados a 15/10/2026. A mediana dos preços pedidos foi de 9 500 €. Podes consultar a lista de carros, as fontes, os duplicados removidos e as limitações da recolha.</p>`,
     faq: [
       ["O que é o valor venal numa perda total?", "É o valor do carro imediatamente antes do acidente, isto é, quanto custaria comprar um carro equivalente nessa data. Se ficares com o salvado, o valor dele é descontado da indemnização."],
       ["Quem tem de provar que o carro valia mais?", "O lesado. Num acórdão de 2024, a Relação do Porto lembrou que cabe ao lesado provar que o valor de substituição é maior do que o indicado pela seguradora."],
@@ -786,7 +786,7 @@ function buyerHelpBlock() {
 function claimHelpBlock(slug) {
   return `
     <div class="exclusive" style="background:#F4F5F7;border:1px solid #E3E5E9;align-items:flex-start;">
-      <span class="x" style="color:#5B606B;">Diz-nos o carro e a data. Num dia útil confirmamos quantos anúncios comparáveis encontrámos. <a href="/pt${REPORT_PATH}#pedido" style="color:#177A47;font-weight:600;"${analyticsClick("report_cta", { click_source: slug, market: "pt" })}>Verificar grátis se há anúncios à data do acidente&nbsp;→</a></span>
+      <span class="x" style="color:#5B606B;">Escolhe o modelo, o ano e a data do acidente e vê quantos carros iguais estavam à venda nesse dia, com a mediana dos preços. <a href="/pt/valor-venal" style="color:#177A47;font-weight:600;"${analyticsClick("valor_cta", { click_source: slug, market: "pt" })}>Ver os anúncios desse dia, grátis&nbsp;→</a> Para juntar à reclamação há o <a href="/pt${REPORT_PATH}#pedido" style="color:#177A47;"${analyticsClick("report_cta", { click_source: slug, market: "pt" })}>relatório com todos os anúncios</a>.</span>
     </div>`;
 }
 

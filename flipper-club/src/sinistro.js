@@ -20,7 +20,7 @@ const CLAIM_TYPES = [
   ["own_damage", "Seguro de danos próprios"],
   ["unknown", "Não sei ou outro"],
 ];
-const PILOT_SOURCES = new Set(["google_search", "partner", "organic", "direct"]);
+const PILOT_SOURCES = new Set(["google_search", "partner", "organic", "direct", "tool"]);
 const PILOT_PARTNERS = new Set(["palricar", "76garage", "sgl", "afsolutions", "vlx", "seguramos"]);
 const EMAIL_RE = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[a-z]{2,24}$/i;
 
@@ -33,11 +33,27 @@ export function reportAttribution(url, referer) {
     const partner = url.searchParams.get("utm_content");
     return { pilot_source: "partner", pilot_partner: PILOT_PARTNERS.has(partner) ? partner : "" };
   }
+  if (url.searchParams.get("from") === "valor-venal") return { pilot_source: "tool", pilot_partner: "" };
   return { pilot_source: referer ? "organic" : "direct", pilot_partner: "" };
 }
 
 function clip(v, n) {
   return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
+}
+
+export function reportPrefill(params, today) {
+  const out = {};
+  const modelo = clip(params.get("modelo"), 80);
+  if (modelo) out.modelo = modelo;
+  const versao = clip(params.get("versao"), 80);
+  if (versao) out.versao = versao;
+  const ano = parseInt(clip(params.get("ano"), 4), 10);
+  if (ano >= 1950 && ano <= parseInt(today.slice(0, 4), 10) + 1) out.ano = ano;
+  const data = clip(params.get("data"), 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(data) && data >= REPORT_DATA_SINCE && data <= today) out.data = data;
+  const km = parseInt(clip(params.get("km"), 9).replace(/\D/g, ""), 10);
+  if (km > 0 && km <= 2000000) out.km = km;
+  return out;
 }
 
 function offerAmount(value) {
@@ -160,6 +176,7 @@ export function renderReportOffer({ host, depositCount = null, today, values = {
     <section class="section fc-wrap" style="padding-top:16px;">
       <h1 class="fc-h1">Recebeste uma proposta de indemnização por perda total?</h1>
       <p class="fc-p">Vê quanto pediam por carros como o teu na data do acidente. Se precisares de responder à seguradora, podes juntar um relatório com os anúncios comparáveis do OLX e do Standvirtual e um modelo de carta.</p>
+      <p class="fc-p">Para ver já, sem pedido, quantos carros do teu modelo e ano estavam à venda nesse dia, usa <a href="/pt/valor-venal">valor venal numa data</a>.</p>
       <p class="fc-p"><b>Verificação gratuita em 1 dia útil.</b> Se houver dados e quiseres avançar, o relatório custa <b>${REPORT_PRICE_EUR} €</b>, com fatura-recibo. Recebes o PDF em 2 dias úteis após o pagamento.</p>
       ${sent ? "" : `<div class="side-card">
         <div class="panel-title">Exemplo de relatório · Volkswagen Golf VII 1.6 TDI</div>
@@ -195,6 +212,7 @@ export function renderReportOffer({ host, depositCount = null, today, values = {
       </ol>
       <h2 class="fc-h2">Guias para quem teve uma perda total</h2>
       <ul class="fc-ul">
+        <li class="fc-li"><a href="/pt/valor-venal">Valor venal numa data: anúncios do dia do acidente, grátis</a></li>
         <li class="fc-li"><a href="/pt/guias/perda-total-contestar-valor-venal">Como contestar o valor venal proposto pela seguradora</a></li>
         <li class="fc-li"><a href="/pt/guias/quando-e-perda-total">Quando há perda total: a regra dos 100% e dos 120% com contas</a></li>
         <li class="fc-li"><a href="/pt/guias/salvado-perda-total">Salvado: ficar com o carro ou entregá-lo</a></li>
