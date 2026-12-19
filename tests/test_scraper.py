@@ -427,6 +427,33 @@ class TestOlxApiOfferParsing:
         assert raw.year is None
         assert raw.model == ""
 
+    def test_seller_profile_url_from_user_id(self):
+        raw = _offer_to_raw(_olx_offer(user={"id": 309103717, "name": " Ivan ",
+                                             "uuid": "f37894bf-8579-434d-a75c-69fca0af3159"}))
+        assert raw.seller_short_id == "kUXZP"
+        assert raw.seller_profile_url == "https://www.olx.pt/ads/user/kUXZP/"
+        assert raw.seller_display_name == "Ivan"
+
+    def test_seller_displayed_as_follows_the_ad_business_flag(self):
+        private = _offer_to_raw(_olx_offer(user={"id": 26765805}))
+        business = _offer_to_raw(_olx_offer(business=True, user={"id": 26765805}))
+        assert private.seller_profile_url == "https://www.olx.pt/ads/user/1Oj0x/"
+        assert private.seller_displayed_as == "Particular"
+        assert business.seller_displayed_as == "Profissional"
+
+    @pytest.mark.parametrize("user", [None, {}, {"id": None}, {"id": "abc"}, {"id": 0}])
+    def test_no_usable_user_id_leaves_seller_unset(self, user):
+        raw = _offer_to_raw(_olx_offer(user=user))
+        assert raw.seller_profile_url is None
+        assert raw.seller_displayed_as is None
+
+    def test_real_fixtures_carry_a_seller_profile_url(self):
+        import pathlib
+        offers = _json.loads((pathlib.Path(__file__).parent
+                             / "fixtures/api/olx_offers.json").read_text())
+        urls = [_offer_to_raw(o).seller_profile_url for o in offers]
+        assert all(u and re.fullmatch(r"https://www\.olx\.pt/ads/user/[0-9A-Za-z]+/", u) for u in urls)
+
     def test_real_fixtures_map_without_error(self):
         import pathlib
         offers = _json.loads((pathlib.Path(__file__).parent

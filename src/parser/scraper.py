@@ -10,6 +10,7 @@ import logging
 import os
 import random
 import re
+import string
 import threading
 import time
 import urllib.parse
@@ -1263,6 +1264,23 @@ def _parse_iso_dt(value: str | None):
     return dt
 
 
+_BASE62 = string.digits + string.ascii_lowercase + string.ascii_uppercase
+
+
+def _olx_short_id(user_id) -> str | None:
+    try:
+        n = int(user_id)
+    except (TypeError, ValueError):
+        return None
+    if n <= 0:
+        return None
+    out = ""
+    while n:
+        n, r = divmod(n, 62)
+        out = _BASE62[r] + out
+    return out
+
+
 def _offer_to_raw(offer: dict) -> RawListing:
     """Build a :class:`RawListing` from one OLX JSON-API offer dict.
 
@@ -1304,6 +1322,14 @@ def _offer_to_raw(offer: dict) -> RawListing:
         photo_refs=photo_refs_olx_api(offer),
         source="olx",
     )
+
+    user = offer.get("user") or {}
+    short_id = _olx_short_id(user.get("id"))
+    if short_id:
+        raw.seller_short_id = short_id
+        raw.seller_profile_url = f"https://www.olx.pt/ads/user/{short_id}/"
+        raw.seller_display_name = (user.get("name") or "").strip() or None
+        raw.seller_displayed_as = raw.seller_type
 
     for key, (field, attr) in _API_PARAM_MAP.items():
         v = params.get(key)
