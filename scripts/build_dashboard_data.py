@@ -443,6 +443,19 @@ def _build(db_url: str | None, out_dir: Path) -> dict:
               flush=True)
     except Exception as e:
         print(f"[build]   archive SKIPPED — {type(e).__name__}: {e}", flush=True)
+        _arc = None
+
+    from src.analytics.market_year import MARKET_YEAR, build_market_year
+    try:
+        _my = build_market_year(_arc, MARKET_YEAR, built_at) if _arc else None
+        if _my:
+            _my["built_at"] = built_at
+            my_path = out_dir / f"market_year_{MARKET_YEAR}.json"
+            my_path.write_text(json.dumps(_my, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+            sizes[my_path.name] = my_path.stat().st_size
+            print(f"[build]   market year {MARKET_YEAR}: {_my['ads']} ads to {_my['d1']}", flush=True)
+    except Exception as e:
+        print(f"[build]   market year SKIPPED — {type(e).__name__}: {e}", flush=True)
 
     # models.json — evergreen per-model SEO pages (Tier-3): /preco/{slug}, /precos,
     # /sitemap.xml. Asking-price quantiles per model + per year, PLUS the model's

@@ -70,6 +70,7 @@ const env = {
 // give the deals feed an empty-but-valid answer so the bridges are exercised.
 let valuationsDoc = {};
 let archiveDoc = null;
+let marketYearDoc = null;
 const fetched = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
@@ -87,6 +88,9 @@ globalThis.fetch = async (input, init) => {
     const m = Object.fromEntries(Object.entries(archiveDoc.m)
       .filter(([slug]) => yearCarsShard(slug) === Number(arc[1])));
     return new Response(JSON.stringify({ ...archiveDoc, m }), { status: 200 });
+  }
+  if (/\/market_year_\d{4}\.json$/.test(u)) {
+    return marketYearDoc ? new Response(JSON.stringify(marketYearDoc), { status: 200 }) : new Response("not found", { status: 404 });
   }
   if (u.includes("import.json")) return new Response(JSON.stringify(idoc), { status: 200 });
   if (u.includes("models.json")) return new Response(JSON.stringify(mdoc), { status: 200 });
@@ -2023,6 +2027,57 @@ await check("the dated-market tool answers what was for sale on a day", async ()
     assert(report.includes(v), `the report form lost ${v}`);
   }
   assert(report.includes('name="pilot_source" value="tool"'), "report orders from the tool are not attributed");
+});
+
+await check("the year-in-numbers page shows the market of the year", async () => {
+  const slug = "audi-a3";
+  const path = "/pt/carros-usados-2026";
+  marketYearDoc = {
+    v: 1, year: 2026, d0: "2026-03-27", d1: "2026-12-18", built_at: "2026-12-18T23:48:00Z",
+    ads: 162019, new_ads: 157368, stock: [["2026-05", 18283]],
+    typical: { age: 16, km: 193000, price: 6000, under5k: 44.2 },
+    bands: [["0-2500", 21.4], ["30000+", 5.0]],
+    change: {
+      from: "2026-05", to: "2026-12", pct: -9.2, lo: -11.9, hi: -6.7, cells: 488, ads: 3924,
+      by_month: [["2026-05", 0.0], ["2026-12", -9.2]], by_band: [["0-5000", -5.0, 227], ["20000+", -9.0, 17]],
+    },
+    age_step: { pct: -8.2, pairs: 2730 },
+    cuts: { ads: 134590, share: 35.7, median_pct: 9.2, median_eur: 700, by_days: [["1-14", 12.8, 39095], ["121+", 72.3, 4335]] },
+    fuel: { all: [["Diesel", 60.1], ["Elétrico", 3.1]], young: [["Elétrico", 27.5], ["Híbrido plug-in", 14.1], ["Híbrido", 9.6], ["Gasolina", 29.6]], young_from: 2023 },
+    regions: [["Ilha da Madeira", 15.0, 428], ["Beja", -3.9, 1016]],
+    top: [[slug, 4261, 2350], ["no-such-model", 10, 1000]],
+  };
+  try {
+    const r = await get(path);
+    assert(r.status === 200, `page → ${r.status}`);
+    const page = await r.text();
+    assert(page.includes('content="index,follow"') && !page.includes('name="googlebot"'), "the page must be indexable and in the Google core");
+    assert(page.includes(`<link rel="canonical" href="https://${HOST}${path}"`), "canonical missing");
+    assert(page.includes("pedir 9,2% menos do que em maio de 2026"), "the like-for-like change is not stated");
+    assert(page.includes("vai de -11,9% a -6,7%"), "the confidence interval is missing");
+    assert(page.includes("pede em média 8,2% menos") && page.includes("cerca de 4,9%"), "the ageing share of the drop is wrong");
+    assert(page.includes(`até ${fmtEur(5000)}`) && !page.includes(`mais de ${fmtEur(20000)}`), "a price band with too few models should be hidden");
+    assert(page.includes("35,7%") && page.includes(fmtEur(700)) && page.includes("mais de 120 dias"), "the price cuts block is wrong");
+    assert(page.includes("51,2%"), "electric and hybrid share of young cars is wrong");
+    assert(page.includes("Ilha da Madeira") && page.includes("+15,0%"), "the regions table is wrong");
+    assert(page.includes(`href="/pt/preco/${slug}"`) && page.includes("No Such Model") && !page.includes('href="/pt/preco/no-such-model"'),
+      "top models should link only to existing model pages");
+    const map = await (await get("/pt/sitemap.xml")).text();
+    assert(map.includes(`${path}</loc>`), "the page is not in the sitemap");
+    const llms = await (await get("/llms.txt")).text();
+    assert(llms.includes(path), "llms.txt does not list the page");
+    const home = await (await get("/pt")).text();
+    assert(home.includes(`href="${path}"`), "the page has no internal link");
+
+    marketYearDoc = { ...marketYearDoc, year: 2025 };
+    const wrong = await (await get(path)).text();
+    assert(wrong.includes("Os números estão a ser atualizados") && wrong.includes("noindex"), "a blob for another year must not be shown");
+    marketYearDoc = null;
+    const down = await get(path);
+    const downBody = await down.text();
+    assert(down.status === 200 && downBody.includes("Os números estão a ser atualizados") && downBody.includes("noindex"),
+      "a missing blob should show a holding page outside the index");
+  } finally { marketYearDoc = null; }
 });
 
 console.log(failures ? `\n${failures} check(s) FAILED` : "\nall route checks passed");
