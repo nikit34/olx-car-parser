@@ -79,7 +79,7 @@ jobs:
           rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           if [ $rc -eq 2 ]; then
-            echo "::warning::AutoScout24 asked us to back off — run stopped early, tomorrow picks up"
+            echo "::warning::a country stopped early (AutoScout24 backed us off, or its link went down) — the rest of the run stands, tomorrow picks up"
             exit 0
           fi
           exit $rc

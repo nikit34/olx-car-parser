@@ -9,6 +9,7 @@ defaults:
   cell_max_age_days: 14
   discovery_max_age_days: 30
   expire_after_days: 60
+  inventory_share: 0.4
 
 countries:
   DE:

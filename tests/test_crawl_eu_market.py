@@ -221,7 +221,7 @@ class TestState:
         assert crawl.CrawlState.load(tmp_path / "none.json").data == {}
         (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
         state = crawl.CrawlState.load(tmp_path / "bad.json")
-        assert state.country("FR") == {"discovered": {}, "inventory": {}}
+        assert state.country("FR") == {"discovered": {}, "inventory": {}, "empty_cells": {}}
 
 
 class TestDiscovery:
@@ -330,6 +330,25 @@ class TestHarvest:
         stored = repo_spy["upsert"][0]
         assert {(r["source"], r["brand"], r["model"]) for r in stored} == {
             ("as24_fr", "Volkswagen", "Golf")}
+
+    def test_an_empty_answer_is_remembered_and_a_car_forgets_it(self, tmp_path, repo_spy):
+        state = _state(tmp_path, "FR")
+        client = FakeClient(searches={
+            ("volkswagen", "golf", 2018, 1): ([], {"results": 0, "pages": 1}),
+        })
+        result = crawl.CountryResult(code="FR", source="as24_fr")
+        crawl.harvest(client, _cfg(), [self._cell()], state, country("FR"),
+                      object(), pages_per_cell=2, result=result)
+        assert result.cells_empty == 1
+        assert set(state.country("FR")["empty_cells"]) == {"volkswagen/golf/2018"}
+
+        client = FakeClient(searches={
+            ("volkswagen", "golf", 2018, 1): ([_listing("a")], {"results": 1, "pages": 1}),
+        })
+        crawl.harvest(client, _cfg(), [self._cell()], state, country("FR"), object(),
+                      pages_per_cell=2, result=crawl.CountryResult(code="FR",
+                                                                   source="as24_fr"))
+        assert state.country("FR")["empty_cells"] == {}
 
     def test_a_second_page_is_read_only_when_it_exists(self, tmp_path, repo_spy):
         client = FakeClient(searches={
@@ -461,6 +480,55 @@ class TestHarvest:
         assert (result.adverts_read, result.adverts_missed) == (2, 3)
         assert client.spent == 3, "the search, and the two adverts the ceiling left"
         assert len(repo_spy["upsert"][0]) == 5, "every car is stored either way"
+
+    def test_a_wave_of_stale_models_may_not_eat_the_harvest(self, tmp_path, repo_spy):
+        """The 13.12 shape: every model falls due at once, so without a ceiling
+        the inventory pass spends the budget and the harvest reads no cell."""
+        models = [{"label": f"M{i}", "slug": f"m{i}", "model_id": i} for i in range(40)]
+        state = _state(tmp_path, "FR", discovered={
+            "volkswagen": {"at": crawl._iso(crawl._utcnow()), "label": "Volkswagen",
+                           "models": models}})
+        searches = {("volkswagen", f"m{i}", None, 1): ([], {"results": 500, "pages": 1})
+                    for i in range(40)}
+        cfg = _cfg(daily_budget=30)
+        client = FakeClient(searches=searches, budget=30)
+        result = crawl.CountryResult(code="FR", source="as24_fr")
+        crawl.probe_inventory(client, cfg, state, country("FR"), object(),
+                              now=crawl._utcnow(), result=result, budget_ceiling=10)
+        assert result.models_probed == 10 and result.inventory_requests == 10
+        assert client.spent == 10, "the other twenty requests are the harvest's"
+
+    def test_a_link_that_drops_mid_probe_still_reports_what_it_spent(self, tmp_path):
+        from src.parser.autoscout import AutoScoutUnreachable
+
+        class LinkDown(FakeClient):
+            def search(self, make, model, **kw):
+                self.spent += 4
+                raise AutoScoutUnreachable("ConnectTimeout: handshake timed out")
+
+        models = [{"label": "M0", "slug": "m0", "model_id": 0}]
+        state = _state(tmp_path, "FR", discovered={
+            "volkswagen": {"at": crawl._iso(crawl._utcnow()), "label": "Volkswagen",
+                           "models": models}})
+        result = crawl.CountryResult(code="FR", source="as24_fr")
+        with pytest.raises(AutoScoutUnreachable):
+            crawl.probe_inventory(LinkDown(), _cfg(), state, country("FR"), object(),
+                                  now=crawl._utcnow(), result=result, budget_ceiling=10)
+        assert result.inventory_requests == 4
+
+    def test_without_a_ceiling_the_inventory_pass_still_runs_to_the_budget(self, tmp_path,
+                                                                           repo_spy):
+        models = [{"label": f"M{i}", "slug": f"m{i}", "model_id": i} for i in range(40)]
+        state = _state(tmp_path, "FR", discovered={
+            "volkswagen": {"at": crawl._iso(crawl._utcnow()), "label": "Volkswagen",
+                           "models": models}})
+        searches = {("volkswagen", f"m{i}", None, 1): ([], {"results": 500, "pages": 1})
+                    for i in range(40)}
+        client = FakeClient(searches=searches, budget=12)
+        result = crawl.CountryResult(code="FR", source="as24_fr")
+        crawl.probe_inventory(client, _cfg(daily_budget=12), state, country("FR"), object(),
+                              now=crawl._utcnow(), result=result)
+        assert client.spent == 12 and result.models_probed == 12
 
     def test_the_budget_stops_the_harvest(self, tmp_path, repo_spy):
         client = FakeClient(budget=1, searches={
@@ -715,6 +783,35 @@ class TestHarvestAgainstTheDatabase:
         ordered = crawl.order_cells(cells, seen, now=now, cell_max_age_days=7)
         assert [c.year for c in ordered] == [2019, 2017]
 
+    def test_an_empty_cell_stops_being_first_in_the_queue_every_day(self, tmp_path,
+                                                                     db_session):
+        state = _state(tmp_path)
+        now = crawl._utcnow()
+        cells = crawl.build_cells([("volkswagen", "Volkswagen",
+                                    {"label": "Golf", "slug": "golf", "model_id": 1})],
+                                  now_year=2019, years_back=2)
+        seen = crawl.cell_seen(db_session, state, "DE", "as24_de", cells)
+        ordered = crawl.order_cells(cells, seen, now=now, cell_max_age_days=7)
+        assert [c.year for c in ordered] == [2019, 2018, 2017]
+
+        state.country("DE")["empty_cells"]["volkswagen/golf/2018"] = crawl._iso(now)
+        state.country("DE")["empty_cells"]["volkswagen/golf/2017"] = crawl._iso(
+            now - timedelta(days=30))
+        seen = crawl.cell_seen(db_session, state, "DE", "as24_de", cells)
+        ordered = crawl.order_cells(cells, seen, now=now, cell_max_age_days=7)
+        assert [c.year for c in ordered] == [2019, 2017]
+
+    def test_a_cell_the_site_no_longer_builds_is_forgotten(self, tmp_path, db_session):
+        state = _state(tmp_path)
+        cells = crawl.build_cells([("volkswagen", "Volkswagen",
+                                    {"label": "Golf", "slug": "golf", "model_id": 1})],
+                                  now_year=2019, years_back=1)
+        empty = state.country("DE")["empty_cells"]
+        empty["volkswagen/golf/2018"] = crawl._iso(crawl._utcnow())
+        empty["opel/kadett/1988"] = crawl._iso(crawl._utcnow())
+        crawl.cell_seen(db_session, state, "DE", "as24_de", cells)
+        assert set(state.country("DE")["empty_cells"]) == {"volkswagen/golf/2018"}
+
     def test_a_deal_found_again_gets_its_gallery_and_keeps_what_its_advert_added(
             self, tmp_path, db_session):
         from dataclasses import asdict
@@ -804,6 +901,62 @@ class TestRun:
                             log=lambda *a, **k: 0)
         assert results[0].error == "RuntimeError: boom" and results[0].blocked is False
         assert crawl.summary(results[0]).startswith("[as24_it] failed:")
+
+    def test_a_country_whose_link_dropped_keeps_what_it_read_and_expires_nothing(
+            self, tmp_path, repo_spy):
+        from src.parser.autoscout import AutoScoutUnreachable
+
+        class LinkDown(FakeClient):
+            def search(self, make, model, **kw):
+                raise AutoScoutUnreachable("ConnectTimeout: handshake timed out")
+
+        state = _state(tmp_path)
+        golf_page = ([_listing("a")], {"make_models": [{"label": "Golf", "value": 1,
+                                                        "makeId": 74}]})
+        year = crawl._utcnow().year
+        fr_searches = {("volkswagen", "golf", None, 1): ([_listing("f1")],
+                                                         {"results": 50, "pages": 3})}
+        for y in (year, year - 1, year - 2):
+            fr_searches[("volkswagen", "golf", y, 1)] = (
+                [_listing(f"f{y}", year=y)], {"results": 1, "pages": 1})
+        clients = {
+            "DE": LinkDown(make_pages={"volkswagen": golf_page}),
+            "FR": FakeClient(make_pages={"volkswagen": golf_page}, searches=fr_searches),
+        }
+        results = crawl.run([country("DE"), country("FR")], {"DE": _cfg(), "FR": _cfg()},
+                            state,
+                            client_factory=lambda cty, cfg: clients[cty.code],
+                            session_factory=lambda: SimpleNamespace(close=lambda: None),
+                            log=lambda *a, **k: 0)
+        by_code = {r.code: r for r in results}
+        assert by_code["DE"].unreachable is True and by_code["DE"].error is None
+        assert by_code["DE"].makes_read == 1
+        assert by_code["FR"].unreachable is False and by_code["FR"].cells_read == 3
+        assert {c[0] for c in repo_spy["expire"]} == {"as24_fr"}
+        assert crawl.summary(by_code["DE"]).endswith("unreachable, expiry skipped")
+
+    def test_one_country_down_leaves_the_step_standing_and_all_three_do_not(self):
+        def result(code, **kw):
+            return crawl.CountryResult(code=code, source=f"as24_{code.lower()}", **kw)
+
+        fine, down = result("FR"), result("DE", unreachable=True)
+        blocked, crashed = result("IT", blocked=True), result("IT", error="RuntimeError: x")
+        assert crawl.exit_code([fine, fine]) == 0
+        assert crawl.exit_code([fine, down]) == 2
+        assert crawl.exit_code([down, crashed]) == 1
+        assert crawl.exit_code([down, blocked]) == 2
+        assert crawl.exit_code([fine, blocked]) == 2
+
+    def test_a_green_pass_that_harvested_nothing_says_so(self):
+        starved = crawl.CountryResult(code="DE", source="as24_de", cells_pending=11587,
+                                      cells_read=0, models_probed=670)
+        healthy = crawl.CountryResult(code="FR", source="as24_fr", cells_pending=3637,
+                                      cells_read=787)
+        down = crawl.CountryResult(code="IT", source="as24_it", cells_pending=7030,
+                                   cells_read=0, unreachable=True)
+        lines = crawl.starved([starved, healthy, down])
+        assert len(lines) == 1
+        assert lines[0].startswith("[as24_de] harvest read none of its 11587 stale cells")
 
     def test_the_summary_line_reads_like_the_other_crawler(self):
         result = crawl.CountryResult(code="DE", source="as24_de", makes_read=3, models_probed=40,

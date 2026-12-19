@@ -26,10 +26,12 @@ from pathlib import Path
 import httpx
 import pytest
 
+from src.parser import autoscout
 from src.parser.autoscout import (
     AutoScoutBlocked,
     AutoScoutClient,
     AutoScoutConfig,
+    AutoScoutUnreachable,
     adverts_allowed,
     base_url,
     make_path,
@@ -193,6 +195,61 @@ class TestManners:
         for _ in range(5):
             client.fetch("/lst/bmw/320?x=1")
         assert len(calls) == 2
+
+    @staticmethod
+    def _flaky(fail_times: int, waits: list):
+        """A transport that times out ``fail_times`` times and then answers."""
+        state = {"left": fail_times}
+
+        def handler(request):
+            if state["left"]:
+                state["left"] -= 1
+                raise httpx.ConnectTimeout("_ssl.c:999: The handshake operation timed out")
+            return httpx.Response(200, text=_page([_card()]))
+
+        return handler
+
+    def _client(self, handler, monkeypatch, waits, **kw):
+        monkeypatch.setattr(autoscout.time, "sleep", lambda s: waits.append(s))
+        client = AutoScoutClient(config=AutoScoutConfig(
+            budget=kw.pop("budget", 10), delay_min=0, delay_max=0, **kw))
+        client._client = httpx.Client(transport=httpx.MockTransport(handler))
+        return client
+
+    def test_a_link_that_comes_back_costs_the_pass_a_wait_not_the_country(self, monkeypatch):
+        waits: list[float] = []
+        client = self._client(self._flaky(2, waits), monkeypatch, waits)
+        assert client.fetch("/lst/bmw/320?x=1") is not None
+        assert waits == [5.0, 20.0]
+        assert client.retried == 2 and client.spent == 3
+
+    def test_a_link_still_down_after_the_backoff_stops_the_country(self, monkeypatch):
+        waits: list[float] = []
+        client = self._client(self._flaky(99, waits), monkeypatch, waits)
+        with pytest.raises(AutoScoutUnreachable) as exc:
+            client.fetch("/lst/bmw/320?x=1")
+        assert "ConnectTimeout" in str(exc.value)
+        assert waits == [5.0, 20.0, 45.0] and client.spent == 4
+
+    def test_a_retry_is_a_request_and_the_budget_counts_it(self, monkeypatch):
+        waits: list[float] = []
+        client = self._client(self._flaky(99, waits), monkeypatch, waits, budget=2)
+        with pytest.raises(AutoScoutUnreachable):
+            client.fetch("/lst/bmw/320?x=1")
+        assert client.spent == 2 and waits == [5.0]
+
+    def test_being_asked_to_go_away_is_not_retried(self, monkeypatch):
+        waits: list[float] = []
+        calls = []
+
+        def handler(request):
+            calls.append(request.url.path)
+            return httpx.Response(429)
+
+        client = self._client(handler, monkeypatch, waits)
+        with pytest.raises(AutoScoutBlocked):
+            client.fetch("/lst/bmw/320?x=1")
+        assert len(calls) == 1 and waits == []
 
     def test_paging_stops_at_the_last_page_the_site_reports(self):
         def handler(request):

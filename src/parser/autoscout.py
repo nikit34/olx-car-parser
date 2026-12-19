@@ -92,7 +92,10 @@ USER_AGENT = ("Mozilla/5.0 (compatible; CarsbuyerBot/1.0; "
               "+https://carsbuyer.org/pt/sobre)")
 DELAY_MIN = 6.0
 DELAY_MAX = 10.0
-TIMEOUT = 30.0
+TIMEOUT = 60.0
+CONNECT_TIMEOUT = 15.0
+RETRY_BACKOFF = (5.0, 20.0, 45.0)
+KEEPALIVE_EXPIRY = 30.0
 
 _DISALLOWED_PREFIXES = (
     "/private-feedback/", "/dealerarea/", "/entry/", "/ergebnisse?", "/i/",
@@ -353,6 +356,19 @@ class AutoScoutBlocked(RuntimeError):
     """The site asked us to stop (429/403). Callers must not retry in-run."""
 
 
+class AutoScoutUnreachable(RuntimeError):
+    """The network would not carry a request, and the backoff did not outlast it.
+
+    Kept apart from ``AutoScoutBlocked`` because the site said nothing: a
+    connect or read that timed out, or a connection dropped mid-answer, is the
+    link between us and the host failing, not a refusal. The response is the
+    same shape though — stop this country and keep what it already read —
+    because a link that is still down after the whole backoff will not come
+    back inside one pass, and walking the rest of the queue into the same
+    timeout would spend the budget on nothing.
+    """
+
+
 def robots_allows(path: str, tld: str = "de") -> bool:
     """Whether ``User-agent: *`` in AutoScout24's robots.txt leaves this path open.
 
@@ -434,6 +450,9 @@ class AutoScoutConfig:
     delay_min: float = DELAY_MIN
     delay_max: float = DELAY_MAX
     timeout: float = TIMEOUT
+    connect_timeout: float = CONNECT_TIMEOUT
+    retry_backoff: tuple[float, ...] = RETRY_BACKOFF
+    keepalive_expiry: float = KEEPALIVE_EXPIRY
     budget: int = 200
     user_agent: str = USER_AGENT
     country: str = "D"
@@ -912,11 +931,15 @@ class AutoScoutClient:
 
     config: AutoScoutConfig = field(default_factory=AutoScoutConfig)
     spent: int = 0
+    retried: int = 0
     _client: httpx.Client | None = None
 
     def __enter__(self):
         self._client = httpx.Client(
-            timeout=self.config.timeout,
+            timeout=httpx.Timeout(self.config.timeout,
+                                  connect=self.config.connect_timeout),
+            limits=httpx.Limits(max_connections=2, max_keepalive_connections=2,
+                                keepalive_expiry=self.config.keepalive_expiry),
             follow_redirects=True,
             headers={"User-Agent": self.config.user_agent,
                      "Accept-Language": market(self.config.tld).accept_language},
@@ -948,14 +971,56 @@ class AutoScoutClient:
             raise RuntimeError("AutoScoutClient must be used as a context manager")
         if self.spent:
             self._sleep()
-        self.spent += 1
-        resp = self._client.get(base_url(self.config.tld) + path)
+        resp = self._get(base_url(self.config.tld) + path)
+        if resp is None:
+            return None
         if resp.status_code in (403, 429):
             raise AutoScoutBlocked(f"{resp.status_code} on {path}")
         if resp.status_code >= 400:
             logger.warning("autoscout: %s on %s", resp.status_code, path)
             return None
         return resp.text
+
+    def _get(self, url: str):
+        """One GET, retried through a transport failure, or None when the budget ends.
+
+        A pass is two thousand requests over an hour and a half from a laptop
+        on a home link, so the question is not whether a connect or a read ever
+        times out but what happens when one does. Without this a single one
+        ended the country — and, because the thread raised, threw away the
+        pages it had already stored.
+
+        The backoff is long on purpose. The stalls this rides out take the link
+        away wholesale rather than slowing it down, which is what a connect
+        that times out at the handshake means, so the useful question is how
+        long the link is gone: seconds of backoff would only spend the retries
+        inside the same outage. Three waits of 5, 20 and 45 seconds carry a
+        request across a stall of over a minute, and a link still down after
+        that is not coming back inside this pass — ``AutoScoutUnreachable`` then
+        stops the country with everything it read still stored.
+
+        Every attempt that went out counts against the budget, retries and all:
+        the budget is how many times this crawler is willing to knock, and a
+        request that got no answer was still a request.
+        """
+        last: Exception | None = None
+        for wait in (*self.config.retry_backoff, None):
+            if self.spent >= self.config.budget:
+                break
+            self.spent += 1
+            try:
+                return self._client.get(url)
+            except httpx.TransportError as exc:
+                last = exc
+                self.retried += 1
+                if wait is None or self.spent >= self.config.budget:
+                    break
+                logger.warning("autoscout: %s on %s — retrying in %.0fs",
+                               type(exc).__name__, url, wait)
+                time.sleep(wait)
+        if last is not None:
+            raise AutoScoutUnreachable(f"{type(last).__name__}: {last}") from last
+        return None
 
     def search(self, make: str, model: str, *, year: int | None = None, page: int = 1,
                body: str | None = None, sort: str | None = None, desc: bool = False,

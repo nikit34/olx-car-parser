@@ -83,7 +83,11 @@ sys.path.insert(0, str(REPO_ROOT))
 from src.analytics.model_pages import slugify  # noqa: E402
 from src.countries import EU_COUNTRIES, Country, country  # noqa: E402
 from src.parser import autoscout  # noqa: E402
-from src.parser.autoscout import AutoScoutBlocked, adverts_allowed  # noqa: E402
+from src.parser.autoscout import (  # noqa: E402
+    AutoScoutBlocked,
+    AutoScoutUnreachable,
+    adverts_allowed,
+)
 from src.parser.market_card import merge_patch  # noqa: E402
 from src.parser.brand_normalize import normalize_brand  # noqa: E402
 from src.storage.repository import (  # noqa: E402
@@ -120,6 +124,7 @@ class MarketConfig:
     cell_max_age_days: int = 7
     discovery_max_age_days: int = 30
     expire_after_days: int = 21
+    inventory_share: float = 0.4
 
 
 def load_config(path: str | Path = DEFAULT_CONFIG) -> dict[str, MarketConfig]:
@@ -148,14 +153,25 @@ class Cell:
     def key(self) -> tuple[str, str, int]:
         return (self.brand, self.model, self.year)
 
+    @property
+    def slug_key(self) -> str:
+        """How the state file names this cell, which is by what the site calls it.
+
+        The database keys a cell by the names the rows are stored under, but a
+        cell with no rows has no names to be keyed by, and that is exactly the
+        cell the state file has to remember.
+        """
+        return f"{self.make_slug}/{self.model_slug}/{self.year}"
+
 
 class CrawlState:
     """The JSON file of what discovery and inventory learned, per country.
 
     Shape: ``{code: {"discovered": {make_slug: {"at", "label", "models": [
     {"label", "slug", "model_id"}]}}, "inventory": {"make/model": {"results",
-    "at"}}}}``. One lock covers reads, writes and the save, since each country
-    runs in its own thread and the file is shared.
+    "at"}}, "empty_cells": {"make/model/year": "at"}}}``. One lock covers
+    reads, writes and the save, since each country runs in its own thread and
+    the file is shared.
     """
 
     def __init__(self, path: str | Path, data: dict | None = None):
@@ -180,6 +196,7 @@ class CrawlState:
             entry = self.data.setdefault(code.upper(), {})
             entry.setdefault("discovered", {})
             entry.setdefault("inventory", {})
+            entry.setdefault("empty_cells", {})
             return entry
 
     def save(self) -> None:
@@ -278,6 +295,7 @@ class CountryResult:
     cells_read: int = 0
     cells_empty: int = 0
     cells_failed: int = 0
+    inventory_requests: int = 0
     inserted: int = 0
     updated: int = 0
     adverts_read: int = 0
@@ -287,9 +305,22 @@ class CountryResult:
     deactivated: int = 0
     expired: int = 0
     requests: int = 0
+    retried: int = 0
     seconds: float = 0.0
     blocked: bool = False
+    unreachable: bool = False
     error: str | None = None
+
+    @property
+    def cut_short(self) -> bool:
+        """Whether something other than the budget ended the pass.
+
+        What the exit code is read off. Age-based expiry asks a narrower
+        question and does not use this: a country the site turned away was
+        still looked at, while one whose link went down was not, and only the
+        second would have rows retired for nothing.
+        """
+        return self.blocked or self.unreachable or self.error is not None
 
 
 def discover(client, cfg: MarketConfig, state: CrawlState, code: str, *,
@@ -454,7 +485,8 @@ def label_bodies(client, rows: list[dict], result: CountryResult, *, tld: str,
 
 def probe_inventory(client, cfg: MarketConfig, state: CrawlState, cty: Country, session, *,
                     now: datetime, result: CountryResult, adverts: bool = True,
-                    ceiling: int | None = None, log=print) -> None:
+                    ceiling: int | None = None, budget_ceiling: int | None = None,
+                    log=print) -> None:
     """One newest-first page per (make, model) not probed inside a month.
 
     The page is asked for its result count, but its twenty cars are real and
@@ -462,10 +494,34 @@ def probe_inventory(client, cfg: MarketConfig, state: CrawlState, cty: Country, 
     under ``min_model_results`` — one this pass will never walk year by year —
     would keep its rows card-shallow for as long as it stays small, which is
     exactly the corner where nobody would think to look for the gap.
+
+    ``budget_ceiling`` is what stops this pass from being the whole run. Two
+    thousand models fall due a month apart but not evenly: they were learned in
+    waves, so they come back in waves, and a day when six hundred of them are
+    stale at once used to spend every request here and leave the harvest none.
+    Capped, a wave takes a few days to work through and the harvest keeps its
+    share of every one of them, which is the difference between a corpus that
+    deepens and one that only ever holds the twenty cars a probe brings back.
     """
     cstate = state.country(cty.code)
     ceiling = _ceiling(client, ceiling)
+    budget_ceiling = _ceiling(client, budget_ceiling)
+    opening = client.spent
     since_flush = 0
+    try:
+        _probe_models(client, cfg, state, cty, session, cstate=cstate, now=now,
+                      result=result, adverts=adverts, ceiling=ceiling,
+                      budget_ceiling=budget_ceiling, opening=opening,
+                      since_flush=since_flush, log=log)
+    finally:
+        result.inventory_requests = client.spent - opening
+
+
+def _probe_models(client, cfg: MarketConfig, state: CrawlState, cty: Country, session, *,
+                  cstate: dict, now: datetime, result: CountryResult, adverts: bool,
+                  ceiling: int, budget_ceiling: int, opening: int, since_flush: int,
+                  log=print) -> None:
+    """The walk itself, so its early returns cannot skip the request count."""
     for make in cfg.makes:
         with state.lock:
             entry = cstate["discovered"].get(make)
@@ -479,7 +535,7 @@ def probe_inventory(client, cfg: MarketConfig, state: CrawlState, cty: Country, 
                 inv = cstate["inventory"].get(key)
             if inv and _fresh(inv.get("at"), now, cfg.discovery_max_age_days):
                 continue
-            if not _budget_left(client):
+            if not _budget_left(client) or client.spent - opening >= budget_ceiling:
                 state.save()
                 return
             listings, meta = client.search(make, model["slug"], page=1, ustate="U",
@@ -545,6 +601,40 @@ def order_cells(cells: list[Cell], last_seen: dict[tuple, datetime | None], *,
     return pending
 
 
+def cell_seen(session, state: CrawlState, code: str, source: str,
+              cells: list[Cell]) -> dict[tuple, datetime]:
+    """When each cell was last read: its newest row, or the day it answered empty.
+
+    The database alone cannot say. ``last_seen_at`` lives on listings, so a
+    cell that answered with no cars leaves no trace of having been asked, and
+    ``order_cells`` — which puts never-seen cells first — hands it back at the
+    head of the queue the next day, and every day after. Most cells are empty:
+    a model kept for its four hundred cars still has nothing in half the years
+    the walk covers. So the queue filled with cells that could only come back
+    empty, the harvest spent its budget confirming it, and four requests a day
+    reached a cell with cars in it.
+
+    Remembering the empty answer in the state file is what makes the queue
+    advance. An empty cell then ages like a full one and comes round again
+    inside ``cell_max_age_days``, rather than being asked forever.
+    """
+    seen = cell_last_seen(session, source)
+    live = {cell.slug_key for cell in cells}
+    cstate = state.country(code)
+    with state.lock:
+        empty = cstate.setdefault("empty_cells", {})
+        for gone in [key for key in empty if key not in live]:
+            del empty[gone]
+        recorded = dict(empty)
+    for cell in cells:
+        if cell.key in seen:
+            continue
+        at = _parse_iso(recorded.get(cell.slug_key))
+        if at is not None:
+            seen[cell.key] = at
+    return seen
+
+
 def cell_last_seen(session, source: str) -> dict[tuple, datetime]:
     """{(brand, model, year): MAX(last_seen_at)} for one source."""
     from sqlalchemy import func
@@ -560,9 +650,10 @@ def cell_last_seen(session, source: str) -> dict[tuple, datetime]:
 
 def harvest(client, cfg: MarketConfig, cells: list[Cell], state: CrawlState, cty: Country,
             session, *, pages_per_cell: int, result: CountryResult, adverts: bool = True,
-            ceiling: int | None = None, log=print) -> None:
+            ceiling: int | None = None, now: datetime | None = None, log=print) -> None:
     """Read each cell's newest pages, store them, retire what a full read no longer lists."""
     ceiling = _ceiling(client, ceiling)
+    now = now or _utcnow()
     for index, cell in enumerate(cells, start=1):
         if not _budget_left(client):
             break
@@ -588,6 +679,12 @@ def harvest(client, cfg: MarketConfig, cells: list[Cell], state: CrawlState, cty
             result.cells_failed += 1
             continue
         result.cells_read += 1
+        with state.lock:
+            empty = state.country(cty.code).setdefault("empty_cells", {})
+            if batch:
+                empty.pop(cell.slug_key, None)
+            else:
+                empty[cell.slug_key] = _iso(now)
         if not batch:
             result.cells_empty += 1
         stamp(batch, cty.source, cell.brand, cell.model)
@@ -695,22 +792,31 @@ def crawl_country(cty: Country, cfg: MarketConfig, state: CrawlState, client, se
         result.makes_read, result.makes_empty = discover(client, cfg, state, cty.code,
                                                          now=now, log=log)
         probe_inventory(client, cfg, state, cty, session, now=now, result=result,
-                        adverts=adverts, ceiling=ceiling, log=log)
+                        adverts=adverts, ceiling=ceiling,
+                        budget_ceiling=int(client.config.budget * cfg.inventory_share),
+                        log=log)
         kept = kept_models(cfg, state, cty.code)
         result.models_kept = len(kept)
-        cells = order_cells(build_cells(kept, now_year=now.year, years_back=years),
-                            cell_last_seen(session, cty.source),
+        built = build_cells(kept, now_year=now.year, years_back=years)
+        cells = order_cells(built,
+                            cell_seen(session, state, cty.code, cty.source, built),
                             now=now, cell_max_age_days=cfg.cell_max_age_days)
         result.cells_pending = len(cells)
         harvest(client, cfg, cells, state, cty, session, pages_per_cell=pages,
-                result=result, adverts=adverts, ceiling=ceiling, log=log)
+                result=result, adverts=adverts, ceiling=ceiling, now=now, log=log)
     except AutoScoutBlocked as exc:
         result.blocked = True
         log(f"[{cty.source}] stopped: {exc} — the site asked us to back off", flush=True)
+    except AutoScoutUnreachable as exc:
+        result.unreachable = True
+        log(f"[{cty.source}] stopped: {exc} — the link to the site is down", flush=True)
     finally:
         state.save()
-    result.expired = expire_import_listings(session, cty.source, cfg.expire_after_days, now=now)
+    if not result.unreachable:
+        result.expired = expire_import_listings(session, cty.source,
+                                                cfg.expire_after_days, now=now)
     result.requests = client.spent
+    result.retried = getattr(client, "retried", 0)
     result.seconds = time.perf_counter() - t0
     return result
 
@@ -719,7 +825,8 @@ def summary(result: CountryResult) -> str:
     if result.error:
         return f"[{result.source}] failed: {result.error}"
     return (f"[{result.source}] {result.makes_read} makes read ({result.makes_empty} empty), "
-            f"{result.models_probed} models probed, {result.models_kept} kept, "
+            f"{result.models_probed} models probed in {result.inventory_requests} "
+            f"requests, {result.models_kept} kept, "
             f"{result.cells_read}/{result.cells_pending} cells read "
             f"({result.cells_empty} with nothing, {result.cells_failed} failed), "
             f"{result.feed_found} feed deals found again ({result.feed_missed} not, "
@@ -730,7 +837,41 @@ def summary(result: CountryResult) -> str:
             f"{result.bodies_labelled} bodies from the filter, "
             f"{result.deactivated} retired, {result.expired} expired, "
             f"{result.requests} requests in {result.seconds:.0f}s"
-            + (" — blocked" if result.blocked else ""))
+            + (f", {result.retried} retried" if result.retried else "")
+            + (" — blocked" if result.blocked else "")
+            + (" — unreachable, expiry skipped" if result.unreachable else ""))
+
+
+def starved(results: list[CountryResult]) -> list[str]:
+    """A line per country that finished its pass without reading one cell.
+
+    The quietest way for this crawl to fail is to succeed: discovery and
+    inventory come first and are allowed the whole budget, so a month when
+    their entries fall due together leaves nothing for the harvest, and the run
+    is green with a corpus that only got twenty cars per model. Worth a line of
+    its own because every other number in the summary looks healthy.
+    """
+    return [f"[{r.source}] harvest read none of its {r.cells_pending} stale cells: "
+            f"discovery and inventory spent the budget first"
+            for r in results
+            if not r.cut_short and r.cells_pending and not r.cells_read]
+
+
+def exit_code(results: list[CountryResult]) -> int:
+    """0 when every country finished, 1 when none did, 2 when some did.
+
+    One country is not the run. A link that drops under Germany says nothing
+    about whether France and Italy were read, and a step that goes red for it
+    throws away the signal that would show when all three are gone — which is
+    the only case anybody needs to be woken for. Being asked to back off stays
+    2 whatever else happened, because that is a reason to stop rather than a
+    failure to fix.
+    """
+    if any(r.blocked for r in results):
+        return 2
+    if results and all(r.cut_short for r in results):
+        return 1
+    return 2 if any(r.cut_short for r in results) else 0
 
 
 def run(countries: list[Country], configs: dict[str, MarketConfig], state: CrawlState, *,
@@ -807,8 +948,9 @@ def dry_run(countries: list[Country], configs: dict[str, MarketConfig], state: C
                     to_probe += 1
         kept = kept_models(cfg, state, cty.code)
         years = years_back if years_back is not None else cfg.years_back
-        cells = order_cells(build_cells(kept, now_year=now.year, years_back=years),
-                            cell_last_seen(session, cty.source),
+        built = build_cells(kept, now_year=now.year, years_back=years)
+        cells = order_cells(built,
+                            cell_seen(session, state, cty.code, cty.source, built),
                             now=now, cell_max_age_days=cfg.cell_max_age_days)
         deals = feed_deals(cty.code, feed_dir) if feed_dir is not None else []
         slugs = model_slugs(state, cty.code)
@@ -881,9 +1023,9 @@ def main(argv: list[str] | None = None) -> int:
                   feed_dir=args.feed_dir)
     for result in results:
         print(summary(result), flush=True)
-    if any(r.blocked for r in results):
-        return 2
-    return 1 if any(r.error for r in results) else 0
+    for line in starved(results):
+        print(line, flush=True)
+    return exit_code(results)
 
 
 if __name__ == "__main__":
