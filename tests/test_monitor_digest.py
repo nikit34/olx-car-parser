@@ -379,3 +379,29 @@ def test_worker_health_says_why_cloudflare_refused():
 def test_worker_health_without_a_token_stays_quiet():
     lines, warns = md.worker_health(None, None, dt.date(2026, 9, 27))
     assert "CF_API_TOKEN" in lines[0] and warns == []
+
+
+def test_search_console_is_read_on_an_ordinary_weekday(monkeypatch, capsys):
+    wednesday = dt.datetime(2026, 12, 16, 8, 0, tzinfo=dt.timezone.utc)
+    assert wednesday.weekday() != 0
+
+    asked = []
+    monkeypatch.setattr(md, "check_site", lambda fetch: ([], []))
+    monkeypatch.setattr(md, "check_release", lambda fetch, token, now: ([], []))
+    monkeypatch.setattr(md, "worker_health", lambda post, token, day: ([], []))
+    monkeypatch.setattr(md, "leads_summary", lambda *a, **k: ([], [], False))
+    monkeypatch.setattr(md, "clicks_summary", lambda *a, **k: ([], False))
+    monkeypatch.setattr(md, "sell_summary", lambda *a, **k: ([], False))
+    monkeypatch.setattr(md, "ai_summary", lambda *a, **k: [])
+    monkeypatch.setattr(md, "mail_summary", lambda *a, **k: ([], False))
+    monkeypatch.setattr(md, "dated_reminders", lambda today: [])
+
+    def spy(post, adc_json, today):
+        asked.append(today)
+        return ["Search Console 07.12–13.12: 4 показов, 0 кликов, CTR 0.0%"], []
+
+    monkeypatch.setattr(md, "gsc_summary", spy)
+    assert md.main(["--dry-run"], now=wednesday) == 0
+    assert asked == [wednesday.date()], (
+        "в будний день Search Console не запрашивали, значит замер снова ждет понедельника")
+    assert "Search Console" in capsys.readouterr().out

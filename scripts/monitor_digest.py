@@ -539,12 +539,12 @@ def send_telegram(post, token, chat_id, text):
     return status == 200
 
 
-def main(argv=None):
+def main(argv=None, now=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
-    now = dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.timezone.utc)
     env = os.environ.get
 
     site_lines, site_warn = check_site(http_get)
@@ -559,10 +559,8 @@ def main(argv=None):
     weekly = args.force or now.weekday() == 0
     reminders = dated_reminders(now.date())
     sections = [site_lines, health_lines, rel_lines, lead_lines, click_lines, sell_lines, ai_lines, mail_lines, reminders]
-    gsc_warn = []
-    if weekly:
-        gsc_lines, gsc_warn = gsc_summary(http_post_json, env("GSC_ADC_JSON"), now.date())
-        sections.append(gsc_lines)
+    gsc_lines, gsc_warn = gsc_summary(http_post_json, env("GSC_ADC_JSON"), now.date())
+    sections.append(gsc_lines)
     warnings = site_warn + health_warn + rel_warn + lead_warn + gsc_warn
     text = build_digest(now, sections, warnings)
     print(text)
