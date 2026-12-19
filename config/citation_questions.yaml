@@ -1,0 +1,56 @@
+site: carsbuyer
+match: carsbuyer
+
+rivals:
+  - mobile.de
+  - autoscout24
+  - autouncle
+  - wirkaufendeinauto
+  - kleinanzeigen
+  - check24
+  - schwacke
+  - adac
+  - dat.de
+  - standvirtual
+  - olx
+
+locales:
+  de:
+    label: Deutsch
+    questions:
+      - id: a4-avant-benziner
+        kind: model_price
+        text: Was kostet ein gebrauchter Audi A4 Avant Benziner in Deutschland?
+      - id: passat-variant-diesel
+        kind: model_price
+        text: Was kostet ein gebrauchter VW Passat Variant Diesel gebraucht in Deutschland?
+      - id: bmw-320-automatik
+        kind: model_price
+        text: Was kostet ein gebrauchter BMW 320 mit Automatik in Deutschland?
+      - id: bundesland-guenstig
+        kind: region
+        text: In welchem Bundesland sind Gebrauchtwagen in Deutschland am günstigsten?
+      - id: clio-2018-wert
+        kind: model_price
+        text: Was ist ein Renault Clio von 2018 heute noch wert?
+      - id: c220-diesel
+        kind: model_price
+        text: Mercedes C 220 Diesel gebraucht Preis Deutschland
+      - id: diesel-oder-benziner
+        kind: duel
+        text: Lohnt sich Diesel oder Benziner beim Gebrauchtwagen in Deutschland?
+      - id: x5-wertverlust
+        kind: depreciation
+        text: Wie stark verliert ein BMW X5 an Wert?
+      - id: peugeot-208-preis
+        kind: model_price
+        text: Peugeot 208 gebraucht Preis Deutschland
+      - id: wo-am-teuersten
+        kind: region
+        text: Wo in Deutschland sind Gebrauchtwagen am teuersten?
+      - id: preisunterschiede-bundeslaender
+        kind: region
+        text: Gebrauchtwagen Preisunterschiede zwischen den Bundesländern
+      - id: sachsen-vs-bayern
+        kind: region
+        text: Wie viel günstiger sind Gebrauchtwagen in Sachsen als in Bayern?
