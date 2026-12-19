@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
 r"""Замер того, цитирует ли ChatGPT carsbuyer на целевых вопросах.
 
-    python3 scripts/chatgpt_citation.py --locale de --login
-    python3 scripts/chatgpt_citation.py --locale de
+    python3 scripts/chatgpt_citation.py --locale de --ask
+    python3 scripts/chatgpt_citation.py --locale de --ingest answers.json
     python3 scripts/chatgpt_citation.py --locale de --compare
-    python3 scripts/chatgpt_citation.py --locale de --dry-run
 
 Немецкая локаль дает около трех сессий из ChatGPT в неделю, поэтому рост даже
 вдвое отличим от шума месяцами. Цитирование отвечает за один прогон: двенадцать
 бинарных наблюдений вместо трех сессий в неделю.
 
-Спрашиваем во временном чате. В обычном память аккаунта подмешивает в ответы
-прошлые разговоры и замер перестает быть сравнимым с предыдущим.
+Браузерную половину делает расширение Claude in Chrome, а не этот скрипт. Так
+прогон идет в уже залогиненном Chrome, без отдельного профиля и без playwright,
+а разбор ответа остается здесь, где он покрыт тестами и одинаков от замера к
+замеру.
 
-Первый запуск требует --login один раз: откроется окно, вход делает человек,
-сессия остается в профиле и дальше прогон идет без него.
+Порядок прогона:
 
-Зависимость playwright не в requirements.txt намеренно, она нужна только здесь
-и не должна попадать в сборку Worker:
+1. `--ask` печатает адреса, по одному на вопрос. Каждый открывается во временном
+   чате с подставленным вопросом, дальше Enter и ждать, пока ответ дорастет.
+2. На каждой странице выполнить код, который печатает `--ask`. Он возвращает
+   {"id", "chars", "found"}: расширение режет длинные строки, поэтому текст ответа
+   через него не протащить, и сканирование делается на странице по списку имен из
+   этого же конфига. Скрипт потом проверяет, что список был тот самый.
+3. `--ingest` разбирает их, считает сводку и кладет снимок в data/citation_history.
 
-    pip install playwright && python3 -m playwright install chromium
+Временный чат обязателен. В обычном память аккаунта подмешивает прошлые
+разговоры, и замер перестает быть сравнимым с предыдущим.
 """
 
 from __future__ import annotations
@@ -37,12 +43,9 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "config" / "citation_questions.yaml"
 HISTORY = ROOT / "data" / "citation_history"
-PROFILE = ROOT / "data" / "chatgpt_profile"
 
 CHAT_URL = "https://chatgpt.com/?temporary-chat=true&q={q}"
-ANSWER_TIMEOUT_SEC = 110
-STABLE_POLLS = 3
-POLL_SEC = 1.5
+MIN_ANSWER_CHARS = 200
 
 
 def load_config(path: Path = CONFIG) -> dict:
@@ -56,11 +59,67 @@ def questions_for(cfg: dict, locale: str) -> list[dict]:
     return locales[locale]["questions"]
 
 
+def chat_url(question: str) -> str:
+    return CHAT_URL.format(q=quote(question))
+
+
 def classify(answer: str, match: str, rivals: list[str]) -> dict:
     """Кого ответ упомянул. Чистая функция, на ней держится сравнимость замеров."""
     text = answer or ""
     found = [r for r in rivals if re.search(re.escape(r), text, re.I)]
     return {"cited": bool(re.search(re.escape(match), text, re.I)), "rivals": found}
+
+
+def scan_snippet(cfg: dict) -> str:
+    """Код для браузера. Живет здесь, чтобы не переписываться заново на каждом замере."""
+    names = json.dumps([cfg["match"], *(cfg.get("rivals") or [])], ensure_ascii=False)
+    return (
+        "const t=document.querySelector('main').innerText;"
+        f"const N={names};"
+        "({id:'<ID>',chars:t.length,"
+        "found:N.filter(n=>t.toLowerCase().includes(n.toLowerCase()))})"
+    )
+
+
+def ingest(cfg: dict, locale: str, captured: list[dict]) -> list[dict]:
+    """Сводит находки с вопросами. Падает, если замер вышел несравнимым."""
+    questions = {q["id"]: q for q in questions_for(cfg, locale)}
+    seen = {c["id"] for c in captured}
+    if seen != set(questions):
+        missing = sorted(set(questions) - seen)
+        extra = sorted(seen - set(questions))
+        raise SystemExit(
+            "ответы не совпали с вопросами, замер был бы несравним.\n"
+            + (f"  нет ответа: {', '.join(missing)}\n" if missing else "")
+            + (f"  лишние: {', '.join(extra)}\n" if extra else "")
+        )
+    match, rivals = cfg["match"], cfg.get("rivals") or []
+    known = {n.lower() for n in [match, *rivals]}
+    by_id = {}
+    for c in captured:
+        if "answer" in c:
+            verdict = classify(c["answer"], match, rivals)
+            chars = len(c["answer"] or "")
+        else:
+            found = [f for f in (c.get("found") or [])]
+            unknown = [f for f in found if f.lower() not in known]
+            if unknown:
+                raise SystemExit(
+                    f"у {c['id']} в находках есть не из конфига: {', '.join(unknown)}. "
+                    "Браузер сканировал другим списком, замер несравним"
+                )
+            verdict = {
+                "cited": any(f.lower() == match.lower() for f in found),
+                "rivals": [r for r in rivals if any(f.lower() == r.lower() for f in found)],
+            }
+            chars = int(c.get("chars") or 0)
+        if chars < MIN_ANSWER_CHARS:
+            raise SystemExit(
+                f"ответ на {c['id']} длиной {chars} знаков, это обрывок. "
+                "Скорее всего текст сняли до того, как ответ дорос"
+            )
+        by_id[c["id"]] = {**questions[c["id"]], **verdict, "chars": chars}
+    return [by_id[q["id"]] for q in questions_for(cfg, locale)]
 
 
 def tally(results: list[dict]) -> dict:
@@ -86,7 +145,7 @@ def save_snapshot(locale: str, results: list[dict], when: str) -> Path:
     path.write_text(json.dumps({
         "taken_at": when,
         "locale": locale,
-        "instrument": "chatgpt.com, временный чат",
+        "instrument": "chatgpt.com, временный чат, Claude in Chrome",
         "summary": tally(results),
         "results": results,
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -96,10 +155,7 @@ def save_snapshot(locale: str, results: list[dict], when: str) -> Path:
 def load_snapshots(locale: str) -> list[dict]:
     if not HISTORY.exists():
         return []
-    out = []
-    for p in sorted(HISTORY.glob(f"*-{locale}.json")):
-        out.append(json.loads(p.read_text(encoding="utf-8")))
-    return out
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(HISTORY.glob(f"*-{locale}.json"))]
 
 
 def render_summary(snap: dict) -> str:
@@ -121,7 +177,7 @@ def render_compare(old: dict, new: dict) -> str:
             moved.append(f"    + новый вопрос  {r['id']}: {'цитируют' if r['cited'] else 'нет'}")
         elif was != r["cited"]:
             moved.append(f"    {'появился' if r['cited'] else 'пропал':<9} {r['id']}")
-    gone = [i for i in before if i not in {r['id'] for r in new['results']}]
+    gone = [i for i in before if i not in {r["id"] for r in new["results"]}]
     for i in gone:
         moved.append(f"    - вопрос убран  {i}")
     lines.append("сдвиги:" if moved else "сдвигов нет, ни один вопрос не поменял исход")
@@ -132,83 +188,31 @@ def render_compare(old: dict, new: dict) -> str:
     return "\n".join(lines)
 
 
-def _sync_playwright():
-    try:
-        from playwright.sync_api import sync_playwright
-    except ModuleNotFoundError:
-        raise SystemExit(
-            "нужен playwright, он не в requirements.txt намеренно:\n"
-            "    pip install playwright && python3 -m playwright install chromium"
-        ) from None
-    return sync_playwright
-
-
-def ask_all(questions: list[dict], cfg: dict, headed: bool) -> list[dict]:
-    sync_playwright = _sync_playwright()
-
-    match, rivals = cfg["match"], cfg.get("rivals") or []
-    results = []
-    with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(str(PROFILE), headless=not headed)
-        page = ctx.pages[0] if ctx.pages else ctx.new_page()
-        for i, q in enumerate(questions, 1):
-            print(f"  [{i}/{len(questions)}] {q['id']}", file=sys.stderr)
-            page.goto(CHAT_URL.format(q=quote(q["text"])), wait_until="domcontentloaded")
-            page.wait_for_timeout(6000)
-            page.keyboard.press("Enter")
-            answer = wait_for_answer(page, q["text"])
-            results.append({**q, **classify(answer, match, rivals), "chars": len(answer)})
-        ctx.close()
-    return results
-
-
-def wait_for_answer(page, asked: str) -> str:
-    """Ждет, пока текст ответа перестанет расти. Иначе замер поймает половину."""
-    last, stable, waited = "", 0, 0.0
-    while waited < ANSWER_TIMEOUT_SEC:
-        page.wait_for_timeout(int(POLL_SEC * 1000))
-        waited += POLL_SEC
-        now = page.evaluate("document.querySelector('main') ? document.querySelector('main').innerText : ''")
-        if now == last and len(now) > len(asked) + 200:
-            stable += 1
-            if stable >= STABLE_POLLS:
-                return now
-        else:
-            stable = 0
-        last = now
-    print(f"    ответ не стабилизировался за {ANSWER_TIMEOUT_SEC} с, беру как есть", file=sys.stderr)
-    return last
-
-
-def do_login() -> None:
-    sync_playwright = _sync_playwright()
-
-    PROFILE.mkdir(parents=True, exist_ok=True)
-    with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(str(PROFILE), headless=False)
-        page = ctx.pages[0] if ctx.pages else ctx.new_page()
-        page.goto("https://chatgpt.com/", wait_until="domcontentloaded")
-        print("Войди в ChatGPT в открывшемся окне и закрой его. Сессия останется в профиле.")
-        try:
-            page.wait_for_event("close", timeout=600_000)
-        except Exception:
-            pass
-        ctx.close()
+def render_ask(cfg: dict, questions: list[dict]) -> str:
+    lines = [
+        f"{len(questions)} вопросов. Каждый открыть, нажать Enter, дождаться конца ответа",
+        "и выполнить на странице этот код, подставив id вопроса:",
+        "",
+        f"  {scan_snippet(cfg)}",
+        "",
+        "Собрать результаты в JSON-список и скормить скрипту через --ingest.",
+        "",
+    ]
+    for q in questions:
+        lines.append(f"{q['id']}  ({q['kind']})")
+        lines.append(f"  {q['text']}")
+        lines.append(f"  {chat_url(q['text'])}")
+    return "\n".join(lines)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--locale", default="de")
-    ap.add_argument("--login", action="store_true", help="разовый вход, открывает окно")
+    ap.add_argument("--ask", action="store_true", help="напечатать вопросы и адреса для прогона")
+    ap.add_argument("--ingest", metavar="FILE", help="разобрать собранные ответы, - читает stdin")
     ap.add_argument("--compare", action="store_true", help="сравнить два последних замера")
-    ap.add_argument("--dry-run", action="store_true", help="показать вопросы и не спрашивать")
-    ap.add_argument("--headed", action="store_true", help="прогон с видимым окном")
     ap.add_argument("--date", default=date.today().isoformat())
     args = ap.parse_args()
-
-    if args.login:
-        do_login()
-        return 0
 
     cfg = load_config()
 
@@ -220,23 +224,19 @@ def main() -> int:
         print(render_compare(snaps[-2], snaps[-1]))
         return 0
 
-    questions = questions_for(cfg, args.locale)
-
-    if args.dry_run:
-        for q in questions:
-            print(f"  {q['kind']:<14} {q['text']}")
-        print(f"\nвсего {len(questions)}, снимок лег бы в {snapshot_path(args.locale, args.date)}")
+    if args.ingest:
+        path = snapshot_path(args.locale, args.date)
+        if path.exists():
+            print(f"замер за {args.date} уже есть: {path}", file=sys.stderr)
+            return 1
+        raw = sys.stdin.read() if args.ingest == "-" else Path(args.ingest).read_text(encoding="utf-8")
+        results = ingest(cfg, args.locale, json.loads(raw))
+        saved = save_snapshot(args.locale, results, args.date)
+        print(render_summary(json.loads(saved.read_text(encoding="utf-8"))))
+        print(f"\nснимок: {saved}")
         return 0
 
-    path = snapshot_path(args.locale, args.date)
-    if path.exists():
-        print(f"замер за {args.date} уже есть: {path}", file=sys.stderr)
-        return 1
-
-    results = ask_all(questions, cfg, headed=args.headed)
-    saved = save_snapshot(args.locale, results, args.date)
-    print(render_summary(json.loads(saved.read_text(encoding="utf-8"))))
-    print(f"\nснимок: {saved}")
+    print(render_ask(cfg, questions_for(cfg, args.locale)))
     return 0
 
 

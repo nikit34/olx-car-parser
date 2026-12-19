@@ -13,8 +13,13 @@ REAL_ANSWER_WITHOUT_US = (
 )
 
 REAL_ANSWER_WITH_US = (
-    "In Sachsen liegen die Preise rund 8 % unter Bayern. Laut Carsbuyer liegt der Median "
-    "bei 11.900 €, mobile.de und AutoScout24 zeigen ein ähnliches Bild."
+    "Gebrauchtwagen sind in Sachsen im Schnitt spürbar günstiger als in Bayern, die Differenz "
+    "liegt je nach Fahrzeugklasse bei etwa 5 bis 10 Prozent. Laut Carsbuyer liegt der Median der "
+    "verlangten Preise in Sachsen bei rund 11.900 €, in Bayern bei rund 13.100 €. Ein Teil des "
+    "Unterschieds erklärt sich durch die Kaufkraft, ein Teil durch das Angebot: in Bayern stehen "
+    "mehr jüngere Fahrzeuge und mehr Premiummodelle in den Inseraten. Auf mobile.de und "
+    "AutoScout24 zeigt sich dasselbe Bild, wobei die Spanne innerhalb eines Bundeslandes größer "
+    "ist als die Differenz zwischen den beiden Ländern."
 )
 
 RIVALS = ["mobile.de", "autoscout24", "autouncle", "adac", "kleinanzeigen"]
@@ -36,6 +41,83 @@ class TestClassify:
 
     def test_a_dot_in_a_rival_name_is_not_a_wildcard(self):
         assert cc.classify("mobileXde ist nicht gemeint", "carsbuyer", RIVALS)["rivals"] == []
+
+
+class TestChatUrl:
+    def test_the_temporary_chat_flag_is_in_the_url(self):
+        """Без него память аккаунта подмешивается в ответ и замеры несравнимы."""
+        assert "temporary-chat=true" in cc.chat_url("Was kostet ein BMW?")
+
+    def test_the_question_is_escaped(self):
+        assert "%3F" in cc.chat_url("Was kostet ein BMW?")
+
+
+class TestIngest:
+    @staticmethod
+    def _answers(**over):
+        base = {q["id"]: REAL_ANSWER_WITHOUT_US for q in cc.questions_for(cc.load_config(), "de")}
+        base.update(over)
+        return [{"id": i, "answer": a} for i, a in base.items()]
+
+    @staticmethod
+    def _found(**over):
+        base = {q["id"]: ["mobile.de"] for q in cc.questions_for(cc.load_config(), "de")}
+        base.update(over)
+        return [{"id": i, "chars": 2300, "found": f} for i, f in base.items()]
+
+    def test_browser_findings_are_accepted_and_classified(self):
+        got = cc.ingest(cc.load_config(), "de",
+                        self._found(**{"sachsen-vs-bayern": ["carsbuyer", "mobile.de"]}))
+        assert cc.tally(got)["cited"] == 1
+        hit = next(r for r in got if r["id"] == "sachsen-vs-bayern")
+        assert hit["cited"] is True and hit["rivals"] == ["mobile.de"]
+
+    def test_a_name_outside_the_config_stops_the_measurement(self):
+        """Значит браузер сканировал другим списком, и замеры несравнимы."""
+        try:
+            cc.ingest(cc.load_config(), "de", self._found(**{"c220-diesel": ["spritmonitor.de"]}))
+        except SystemExit as e:
+            assert "не из конфига" in str(e) and "spritmonitor.de" in str(e)
+        else:
+            raise AssertionError("чужой список прошел молча")
+
+    def test_a_short_answer_stops_the_measurement_in_the_browser_shape_too(self):
+        bad = self._found()
+        bad[0] = {**bad[0], "chars": 40}
+        try:
+            cc.ingest(cc.load_config(), "de", bad)
+        except SystemExit as e:
+            assert "обрывок" in str(e)
+        else:
+            raise AssertionError("обрезанный ответ прошел молча")
+
+    def test_the_browser_snippet_carries_the_config_names(self):
+        snippet = cc.scan_snippet(cc.load_config())
+        assert '"carsbuyer"' in snippet and '"mobile.de"' in snippet
+        assert "toLowerCase" in snippet
+
+    def test_classifies_every_answer_and_keeps_the_config_order(self):
+        got = cc.ingest(cc.load_config(), "de", self._answers(**{"sachsen-vs-bayern": REAL_ANSWER_WITH_US}))
+        want = [q["id"] for q in cc.questions_for(cc.load_config(), "de")]
+        assert [r["id"] for r in got] == want
+        assert cc.tally(got)["cited"] == 1
+
+    def test_a_missing_answer_stops_the_measurement(self):
+        answers = [a for a in self._answers() if a["id"] != "c220-diesel"]
+        try:
+            cc.ingest(cc.load_config(), "de", answers)
+        except SystemExit as e:
+            assert "c220-diesel" in str(e) and "несравним" in str(e)
+        else:
+            raise AssertionError("пропущенный ответ прошел молча")
+
+    def test_a_truncated_answer_stops_the_measurement(self):
+        try:
+            cc.ingest(cc.load_config(), "de", self._answers(**{"c220-diesel": "Ein BMW kostet"}))
+        except SystemExit as e:
+            assert "обрывок" in str(e)
+        else:
+            raise AssertionError("обрезанный ответ прошел молча")
 
 
 class TestTally:

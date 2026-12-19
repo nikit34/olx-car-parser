@@ -40,7 +40,6 @@ dependencies = [
 dev = [
     "pytest>=8.0",
     "ruff>=0.4",
-    "playwright>=1.40",
 ]
 
 [project.scripts]
