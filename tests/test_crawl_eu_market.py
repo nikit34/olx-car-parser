@@ -933,7 +933,7 @@ class TestRun:
         assert by_code["DE"].makes_read == 1
         assert by_code["FR"].unreachable is False and by_code["FR"].cells_read == 3
         assert {c[0] for c in repo_spy["expire"]} == {"as24_fr"}
-        assert crawl.summary(by_code["DE"]).endswith("unreachable, expiry skipped")
+        assert crawl.summary(by_code["DE"]).endswith("unreachable — expiry held, link down")
 
     def test_one_country_down_leaves_the_step_standing_and_all_three_do_not(self):
         def result(code, **kw):
@@ -1034,3 +1034,98 @@ class TestNewCarsStayOut:
 
     def test_case_and_padding_do_not_smuggle_one_through(self):
         assert crawl.used_only([self._Card("a", " n ")]) == []
+
+
+class TestExpiryNeedsEvidence:
+    """Retiring a row says the crawl looked for that car and did not find it.
+
+    A pass that could not look has not earned the right to say it, and the
+    window itself only means what it says while passes keep harvesting.
+    """
+
+    @staticmethod
+    def _client(budget=1000):
+        golf_page = ([_listing("a")], {"make_models": [{"label": "Golf", "value": 1,
+                                                        "makeId": 74}]})
+        year = crawl._utcnow().year
+        searches = {("volkswagen", "golf", None, 1): ([_listing("f1")],
+                                                      {"results": 50, "pages": 3})}
+        for y in (year, year - 1, year - 2):
+            searches[("volkswagen", "golf", y, 1)] = (
+                [_listing(f"f{y}", year=y)], {"results": 1, "pages": 1})
+        return FakeClient(make_pages={"volkswagen": golf_page}, searches=searches,
+                          budget=budget)
+
+    def _run(self, tmp_path, *, budget=1000):
+        state = _state(tmp_path, code="FR")
+        client = self._client(budget)
+        results = crawl.run([country("FR")], {"FR": _cfg()}, state,
+                            client_factory=lambda cty, c: client,
+                            session_factory=lambda: SimpleNamespace(close=lambda: None),
+                            log=lambda *a, **k: 0)
+        return results[0], state
+
+    def test_a_full_budget_pass_retires_on_the_plain_window(self, tmp_path, repo_spy):
+        result, state = self._run(tmp_path)
+        assert result.cells_read == 3 and result.expiry_held is None
+        assert repo_spy["expire"] == [("as24_fr", 21)]
+        assert state.country("FR")["last_harvest"]
+
+    def test_a_hand_run_on_a_small_budget_retires_nothing(self, tmp_path, repo_spy):
+        result, state = self._run(tmp_path, budget=40)
+        assert result.expiry_held == "budget 40 under the configured 100"
+        assert repo_spy["expire"] == []
+        assert "last_harvest" not in state.country("FR")
+
+    def test_a_held_pass_does_not_reset_the_clock_it_failed_to_advance(self, tmp_path,
+                                                                       repo_spy):
+        """The gap counts days without a pass that swept, not days without a run.
+
+        A short run that records the day anyway would hand back exactly the
+        credit the widened window exists to give, so the next real pass would
+        expire the backlog the short one was stopped from touching.
+        """
+        state = _state(tmp_path, code="FR")
+        state.country("FR")["last_harvest"] = crawl._iso(NOW - timedelta(days=9))
+        results = crawl.run([country("FR")], {"FR": _cfg()}, state,
+                            client_factory=lambda cty, c: self._client(40),
+                            session_factory=lambda: SimpleNamespace(close=lambda: None),
+                            log=lambda *a, **k: 0)
+        assert results[0].expiry_held.startswith("budget 40")
+        assert state.country("FR")["last_harvest"] == crawl._iso(NOW - timedelta(days=9))
+
+    def test_a_week_with_no_harvest_widens_the_window_by_that_week(self, tmp_path):
+        state = _state(tmp_path)
+        state.country("DE")["last_harvest"] = crawl._iso(NOW - timedelta(days=7))
+        assert crawl.unseen_window(state, "DE", _cfg(), now=NOW) == 27
+
+    def test_a_pass_that_swept_yesterday_uses_the_plain_window(self, tmp_path):
+        state = _state(tmp_path)
+        state.country("DE")["last_harvest"] = crawl._iso(NOW - timedelta(days=1))
+        assert crawl.unseen_window(state, "DE", _cfg(), now=NOW) == 21
+
+    def test_a_country_with_no_record_yet_uses_the_plain_window(self, tmp_path):
+        assert crawl.unseen_window(_state(tmp_path), "DE", _cfg(), now=NOW) == 21
+
+    def test_a_pass_that_reached_no_cell_has_nothing_to_say(self):
+        held = crawl.expiry_hold(
+            crawl.CountryResult(code="DE", source="as24_de", cells_pending=800,
+                                cells_read=0), 900, _cfg(daily_budget=900))
+        assert held == "harvest read no cells"
+
+    def test_an_empty_queue_is_not_blamed_for_reading_none(self):
+        held = crawl.expiry_hold(
+            crawl.CountryResult(code="DE", source="as24_de", cells_pending=0,
+                                cells_read=0), 900, _cfg(daily_budget=900))
+        assert held is None
+
+    def test_a_link_that_went_down_still_holds_expiry(self):
+        held = crawl.expiry_hold(
+            crawl.CountryResult(code="DE", source="as24_de", unreachable=True),
+            900, _cfg(daily_budget=900))
+        assert held == "link down"
+
+    def test_the_summary_says_which_window_the_retirement_used(self):
+        result = crawl.CountryResult(code="DE", source="as24_de", expired=8915,
+                                     window_days=66)
+        assert "8915 expired at 66d" in crawl.summary(result)

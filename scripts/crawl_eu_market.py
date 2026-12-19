@@ -309,6 +309,8 @@ class CountryResult:
     seconds: float = 0.0
     blocked: bool = False
     unreachable: bool = False
+    expiry_held: str | None = None
+    window_days: int = 0
     error: str | None = None
 
     @property
@@ -774,6 +776,43 @@ def refresh_feed(client, cty: Country, session, deals: list[dict],
             f"{result.feed_retired}/{len(gone)} missing ones retired", flush=True)
 
 
+def unseen_window(state: CrawlState, code: str, cfg: MarketConfig, *,
+                  now: datetime) -> int:
+    """How long a row may go unseen before it is retired, in days.
+
+    ``expire_after_days`` is a statement about the harvest, because a row is
+    only seen again when its cell is read again, so the window means what it
+    says only while passes keep harvesting. A day when none did is a day no row
+    could have been confirmed, and charging it to the rows retires cars for the
+    crawl's absence instead of for leaving the market. Those days are added to
+    the window, which holds the backlog back until the harvest has had as long
+    to walk the queue as it was away from it.
+    """
+    last = _parse_iso(state.country(code).get("last_harvest"))
+    if last is None:
+        return cfg.expire_after_days
+    return cfg.expire_after_days + max(0, (now - last).days - 1)
+
+
+def expiry_hold(result: CountryResult, budget: int, cfg: MarketConfig) -> str | None:
+    """Why this pass may not retire rows, or None when it may.
+
+    Retiring a row says the crawl looked for that car and did not find it, so a
+    pass that could not look has nothing to say about it. One whose link went
+    down never reached the site; one given less than the configured budget
+    could not read its usual share of the queue, which is what a hand-run check
+    is; and one that read no cell at all looked nowhere, whatever it spent
+    everywhere else.
+    """
+    if result.unreachable:
+        return "link down"
+    if budget < cfg.daily_budget:
+        return f"budget {budget} under the configured {cfg.daily_budget}"
+    if result.cells_pending and not result.cells_read:
+        return "harvest read no cells"
+    return None
+
+
 def crawl_country(cty: Country, cfg: MarketConfig, state: CrawlState, client, session, *,
                   now: datetime | None = None, pages_per_cell: int | None = None,
                   years_back: int | None = None, adverts: bool = True,
@@ -812,9 +851,13 @@ def crawl_country(cty: Country, cfg: MarketConfig, state: CrawlState, client, se
         log(f"[{cty.source}] stopped: {exc} — the link to the site is down", flush=True)
     finally:
         state.save()
-    if not result.unreachable:
+    result.window_days = unseen_window(state, cty.code, cfg, now=now)
+    result.expiry_held = expiry_hold(result, client.config.budget, cfg)
+    if result.expiry_held is None:
+        state.country(cty.code)["last_harvest"] = _iso(now)
+        state.save()
         result.expired = expire_import_listings(session, cty.source,
-                                                cfg.expire_after_days, now=now)
+                                                result.window_days, now=now)
     result.requests = client.spent
     result.retried = getattr(client, "retried", 0)
     result.seconds = time.perf_counter() - t0
@@ -835,11 +878,13 @@ def summary(result: CountryResult) -> str:
             f"{result.adverts_read} adverts read "
             f"({result.adverts_missed} not read), "
             f"{result.bodies_labelled} bodies from the filter, "
-            f"{result.deactivated} retired, {result.expired} expired, "
+            f"{result.deactivated} retired, "
+            f"{result.expired} expired at {result.window_days}d, "
             f"{result.requests} requests in {result.seconds:.0f}s"
             + (f", {result.retried} retried" if result.retried else "")
             + (" — blocked" if result.blocked else "")
-            + (" — unreachable, expiry skipped" if result.unreachable else ""))
+            + (" — unreachable" if result.unreachable else "")
+            + (f" — expiry held, {result.expiry_held}" if result.expiry_held else ""))
 
 
 def starved(results: list[CountryResult]) -> list[str]:
