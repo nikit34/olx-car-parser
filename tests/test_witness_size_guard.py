@@ -70,6 +70,16 @@ class TestSnapshotShrink:
         assert shrunk.stat().st_size < raw.stat().st_size
 
 
+class TestWitnessWriter:
+    def test_writes_smaller_than_default_zstd_and_reads_back_identical(self, tmp_path):
+        df = _snapshots(20000)
+        default = tmp_path / "default.parquet"
+        df.to_parquet(default, compression="zstd", index=False)
+        size = bdd._to_parquet(df, tmp_path / "witness.parquet")
+        assert size < default.stat().st_size
+        pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / "witness.parquet"), df)
+
+
 class TestAssetGuardThresholds:
     """The guard's arithmetic, pinned so a refactor can't quietly relax it."""
 

@@ -68,7 +68,7 @@ def _model_quality(metrics: dict | None) -> dict | None:
 
 def _to_parquet(df: pd.DataFrame, path: Path) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(path, compression="zstd", index=False)
+    df.to_parquet(path, compression="zstd", compression_level=15, index=False)
     return path.stat().st_size
 
 
