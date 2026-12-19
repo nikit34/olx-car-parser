@@ -63,6 +63,11 @@ def questions_for(cfg: dict, locale: str) -> list[dict]:
     return locales[locale]["questions"]
 
 
+def rivals_for(cfg: dict, locale: str | None = None) -> list[str]:
+    block = (cfg.get("locales") or {}).get(locale) or {}
+    return block.get("rivals") or cfg.get("rivals") or []
+
+
 def chat_url(question: str) -> str:
     return CHAT_URL.format(q=quote(question))
 
@@ -74,9 +79,9 @@ def classify(answer: str, match: str, rivals: list[str]) -> dict:
     return {"cited": bool(re.search(re.escape(match), text, re.I)), "rivals": found}
 
 
-def scan_snippet(cfg: dict) -> str:
+def scan_snippet(cfg: dict, locale: str | None = None) -> str:
     """Код для браузера. Живет здесь, чтобы не переписываться заново на каждом замере."""
-    names = json.dumps([cfg["match"], *(cfg.get("rivals") or [])], ensure_ascii=False)
+    names = json.dumps([cfg["match"], *rivals_for(cfg, locale)], ensure_ascii=False)
     return (
         "const t=document.querySelector('main').innerText;"
         f"const N={names};"
@@ -97,7 +102,7 @@ def ingest(cfg: dict, locale: str, captured: list[dict]) -> list[dict]:
             + (f"  нет ответа: {', '.join(missing)}\n" if missing else "")
             + (f"  лишние: {', '.join(extra)}\n" if extra else "")
         )
-    match, rivals = cfg["match"], cfg.get("rivals") or []
+    match, rivals = cfg["match"], rivals_for(cfg, locale)
     known = {n.lower() for n in [match, *rivals]}
     by_id = {}
     for c in captured:
@@ -192,12 +197,12 @@ def render_compare(old: dict, new: dict) -> str:
     return "\n".join(lines)
 
 
-def render_ask(cfg: dict, questions: list[dict]) -> str:
+def render_ask(cfg: dict, questions: list[dict], locale: str | None = None) -> str:
     lines = [
         f"{len(questions)} вопросов. Каждый открыть, нажать Enter, дождаться конца ответа",
         "и выполнить на странице этот код, подставив id вопроса:",
         "",
-        f"  {scan_snippet(cfg)}",
+        f"  {scan_snippet(cfg, locale)}",
         "",
         "Собрать результаты в JSON-список и скормить скрипту через --ingest.",
         "",
@@ -304,7 +309,7 @@ def main() -> int:
         print(f"\nснимок: {saved}")
         return 0
 
-    print(render_ask(cfg, questions_for(cfg, args.locale)))
+    print(render_ask(cfg, questions_for(cfg, args.locale), args.locale))
     return 0
 
 

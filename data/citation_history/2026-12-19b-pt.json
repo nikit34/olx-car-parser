@@ -1,0 +1,178 @@
+{
+  "taken_at": "2026-12-19b",
+  "locale": "pt",
+  "instrument": "chatgpt.com, временный чат, Claude in Chrome",
+  "summary": {
+    "cited": 1,
+    "total": 12,
+    "by_kind": {
+      "guide": {
+        "cited": 0,
+        "total": 1
+      },
+      "market": {
+        "cited": 0,
+        "total": 2
+      },
+      "model_price": {
+        "cited": 0,
+        "total": 2
+      },
+      "model_year": {
+        "cited": 0,
+        "total": 2
+      },
+      "perda_total": {
+        "cited": 0,
+        "total": 3
+      },
+      "valuation": {
+        "cited": 1,
+        "total": 2
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "avaliar-gratis",
+      "kind": "valuation",
+      "target": "/pt/avaliar",
+      "text": "Há algum site gratuito para saber quanto vale o meu carro usado em Portugal?",
+      "cited": true,
+      "rivals": [
+        "standvirtual",
+        "olx",
+        "autouncle"
+      ],
+      "chars": 1591
+    },
+    {
+      "id": "preco-justo-vender",
+      "kind": "valuation",
+      "target": "/pt/avaliar",
+      "text": "Como saber o preço justo para vender o meu carro usado em Portugal?",
+      "cited": false,
+      "rivals": [
+        "standvirtual",
+        "olx",
+        "autouncle"
+      ],
+      "chars": 2315
+    },
+    {
+      "id": "valor-venal-calculo",
+      "kind": "perda_total",
+      "target": "/pt/valor-venal",
+      "text": "Como é calculado o valor venal de um carro em caso de perda total em Portugal?",
+      "cited": false,
+      "rivals": [],
+      "chars": 3651
+    },
+    {
+      "id": "contestar-perda-total",
+      "kind": "perda_total",
+      "target": "/pt/guias/perda-total-contestar-valor-venal",
+      "text": "A seguradora declarou perda total ao meu carro e o valor oferecido é baixo. Como posso contestar?",
+      "cited": false,
+      "rivals": [
+        "standvirtual",
+        "olx",
+        "proteste"
+      ],
+      "chars": 4396
+    },
+    {
+      "id": "valor-data-acidente",
+      "kind": "perda_total",
+      "target": "/pt/valor-venal",
+      "text": "Como provar quanto valia o meu carro na data do acidente?",
+      "cited": false,
+      "rivals": [
+        "standvirtual",
+        "olx"
+      ],
+      "chars": 2124
+    },
+    {
+      "id": "precos-2026",
+      "kind": "market",
+      "target": "/pt/carros-usados-2026",
+      "text": "Os preços dos carros usados em Portugal desceram em 2026?",
+      "cited": false,
+      "rivals": [
+        "standvirtual",
+        "olx"
+      ],
+      "chars": 2215
+    },
+    {
+      "id": "abaixo-do-mercado",
+      "kind": "market",
+      "target": "/pt/mercado",
+      "text": "Onde encontrar carros usados abaixo do preço de mercado em Portugal?",
+      "cited": false,
+      "rivals": [
+        "standvirtual",
+        "olx",
+        "custojusto"
+      ],
+      "chars": 3212
+    },
+    {
+      "id": "peugeot-208",
+      "kind": "model_price",
+      "page": "/pt/preco/peugeot-208",
+      "text": "Quanto custa um Peugeot 208 usado em Portugal?",
+      "cited": false,
+      "rivals": [
+        "standvirtual"
+      ],
+      "chars": 1132
+    },
+    {
+      "id": "renault-clio",
+      "kind": "model_price",
+      "page": "/pt/preco/renault-clio",
+      "text": "Preço de um Renault Clio usado em Portugal",
+      "cited": false,
+      "rivals": [
+        "standvirtual",
+        "autouncle"
+      ],
+      "chars": 1131
+    },
+    {
+      "id": "bmw-320-2007",
+      "kind": "model_year",
+      "page": "/pt/preco/bmw-320/2007",
+      "text": "Quanto vale um BMW 320 de 2007 em Portugal?",
+      "cited": false,
+      "rivals": [
+        "standvirtual",
+        "autouncle"
+      ],
+      "chars": 1204
+    },
+    {
+      "id": "polo-2010",
+      "kind": "model_year",
+      "page": "/pt/preco/volkswagen-polo/2010",
+      "text": "Quanto custa um Volkswagen Polo de 2010 usado em Portugal?",
+      "cited": false,
+      "rivals": [
+        "olx",
+        "autouncle"
+      ],
+      "chars": 1381
+    },
+    {
+      "id": "registo-propriedade",
+      "kind": "guide",
+      "target": "/pt/guias/registo-de-propriedade-automovel",
+      "text": "Como fazer o registo de propriedade de um carro usado comprado a um particular em Portugal?",
+      "cited": false,
+      "rivals": [],
+      "chars": 3483
+    }
+  ]
+}

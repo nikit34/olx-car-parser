@@ -231,3 +231,50 @@ class TestConfigShape:
         out_map = {"/de/preis/volkswagen-golf", "/de/preis/volkswagen-polo", "/de/preis/opel-corsa"}
         pages = {q.get("page") for q in cc.questions_for(cfg, "de") if q["kind"] == "model_price"}
         assert pages == in_map | out_map
+
+
+class TestLocaleRivals:
+    def test_a_locale_without_its_own_list_scans_with_the_shared_one(self):
+        cfg = cc.load_config()
+        assert cc.rivals_for(cfg, "de") == cfg["rivals"]
+        assert cc.scan_snippet(cfg, "de") == cc.scan_snippet(cfg)
+
+    def test_the_portuguese_snippet_scans_portuguese_names(self):
+        snippet = cc.scan_snippet(cc.load_config(), "pt")
+        assert "custojusto" in snippet and "mobile.de" not in snippet
+
+    def test_a_german_name_in_portuguese_findings_stops_the_measurement(self):
+        cfg = cc.load_config()
+        ids = [q["id"] for q in cc.questions_for(cfg, "pt")]
+        found = [{"id": i, "chars": 1500, "found": []} for i in ids]
+        found[0]["found"] = ["mobile.de"]
+        try:
+            cc.ingest(cfg, "pt", found)
+        except SystemExit as err:
+            assert "не из конфига" in str(err)
+        else:
+            raise AssertionError("немецкое имя в португальском замере прошло")
+
+    def test_portuguese_findings_are_classified_with_portuguese_names(self):
+        cfg = cc.load_config()
+        ids = [q["id"] for q in cc.questions_for(cfg, "pt")]
+        found = [{"id": i, "chars": 1500, "found": []} for i in ids]
+        found[0]["found"] = ["Carsbuyer", "custojusto", "standvirtual"]
+        got = cc.ingest(cfg, "pt", found)
+        assert got[0]["cited"] is True
+        assert got[0]["rivals"] == ["standvirtual", "custojusto"]
+
+
+class TestPortugueseBaseline:
+    def test_both_runs_before_the_letters_are_on_disk_and_consistent(self):
+        for when in ("2026-12-19", "2026-12-19b"):
+            path = cc.snapshot_path("pt", when)
+            assert path.exists(), f"замер {when} пропал, письма 21.12 сравнивать будет не с чем"
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            assert doc["summary"] == cc.tally(doc["results"])
+            assert doc["summary"]["by_kind"]["perda_total"] == {"cited": 0, "total": 3}
+
+    def test_the_latest_snapshot_asks_exactly_what_the_config_asks(self):
+        snaps = cc.load_snapshots("pt")
+        want = {q["id"] for q in cc.questions_for(cc.load_config(), "pt")}
+        assert {r["id"] for r in snaps[-1]["results"]} == want

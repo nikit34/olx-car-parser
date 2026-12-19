@@ -62,3 +62,67 @@ locales:
         kind: depreciation
         page: /de/preis/volkswagen-golf
         text: Wie stark verliert ein VW Golf an Wert?
+  pt:
+    label: Português
+    rivals:
+      - standvirtual
+      - olx
+      - custojusto
+      - autouncle
+      - eurotax
+      - proteste
+      - doutorfinancas
+      - doutor finanças
+      - konomista
+      - razaoautomovel
+      - razão automóvel
+      - autoportal
+    questions:
+      - id: avaliar-gratis
+        kind: valuation
+        target: /pt/avaliar
+        text: Há algum site gratuito para saber quanto vale o meu carro usado em Portugal?
+      - id: preco-justo-vender
+        kind: valuation
+        target: /pt/avaliar
+        text: Como saber o preço justo para vender o meu carro usado em Portugal?
+      - id: valor-venal-calculo
+        kind: perda_total
+        target: /pt/valor-venal
+        text: Como é calculado o valor venal de um carro em caso de perda total em Portugal?
+      - id: contestar-perda-total
+        kind: perda_total
+        target: /pt/guias/perda-total-contestar-valor-venal
+        text: A seguradora declarou perda total ao meu carro e o valor oferecido é baixo. Como posso contestar?
+      - id: valor-data-acidente
+        kind: perda_total
+        target: /pt/valor-venal
+        text: Como provar quanto valia o meu carro na data do acidente?
+      - id: precos-2026
+        kind: market
+        target: /pt/carros-usados-2026
+        text: Os preços dos carros usados em Portugal desceram em 2026?
+      - id: abaixo-do-mercado
+        kind: market
+        target: /pt/mercado
+        text: Onde encontrar carros usados abaixo do preço de mercado em Portugal?
+      - id: peugeot-208
+        kind: model_price
+        page: /pt/preco/peugeot-208
+        text: Quanto custa um Peugeot 208 usado em Portugal?
+      - id: renault-clio
+        kind: model_price
+        page: /pt/preco/renault-clio
+        text: Preço de um Renault Clio usado em Portugal
+      - id: bmw-320-2007
+        kind: model_year
+        page: /pt/preco/bmw-320/2007
+        text: Quanto vale um BMW 320 de 2007 em Portugal?
+      - id: polo-2010
+        kind: model_year
+        page: /pt/preco/volkswagen-polo/2010
+        text: Quanto custa um Volkswagen Polo de 2010 usado em Portugal?
+      - id: registo-propriedade
+        kind: guide
+        target: /pt/guias/registo-de-propriedade-automovel
+        text: Como fazer o registo de propriedade de um carro usado comprado a um particular em Portugal?
