@@ -77,16 +77,23 @@ They need PostgreSQL too, for the same reason production does — SQLite enforce
 
 ## Backups
 
-One replica, on the Windows box: `permi@192.168.1.69`, `C:/olx-backup/olx_cars.dump`
-(~76 MB compressed). `scripts/backup_db.sh` dumps with `pg_dump -Fc`, ships the
-file under a `.incoming` name, compares the byte count, and only then renames it
-over the previous copy — so a truncated transfer never destroys the good one. It
-refuses to ship anything under 20 MB.
+Two places, 14 dated copies each: on the host in `~/olx-backups/olx_cars-<stamp>.dump`,
+and on the Windows box `permi@192.168.1.69` in `C:/olx-backup/olx_cars-<stamp>.dump`,
+with the newest also copied to `C:/olx-backup/olx_cars.dump` (~280 MB compressed in
+December 2026). The script dumps with `pg_dump -Fc`, refuses anything under 20 MB or
+without table data in `pg_restore --list`, keeps the local copy first, then ships under
+a `.incoming` name and renames only after the byte count matches.
 
 Scheduled by `com.olx.backup-db` (LaunchAgent on the host, 06:20 local, log at
-`data/backup_db.log`). Each success stamps `data/.last_backup`; the scrape
-workflow warns when that stamp is older than 36 h, because nothing else would
-notice the job dying.
+`data/backup_db.log`). The LaunchAgent runs `~/.local/bin/olx-backup-db.sh`, not the
+repo file: `scripts/backup_db.sh` is a copy of it, so after changing one, copy it to the
+other. Each run writes `~/olx-backups/status.json` with `last_run_state` (`ok`,
+`degraded` when only the local copy was made, `failed`) and `last_success`, the last run
+that reached the .69 replica. The scrape workflow reads that file and warns when the
+last run was not `ok` or `last_success` is older than 36 h.
+
+`data/.last_backup` is dead: only the pre-2026-09-06 script stamped it, and the check
+read it until 2026-12-19, warning "2505h old" every run while backups were fine.
 
 Restore drill — run it, don't assume it:
 

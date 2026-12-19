@@ -143,14 +143,23 @@ jobs:
       - name: Check the database backup is fresh
         continue-on-error: true
         run: |
-          marker=/Users/anastasia/olx-car-parser/data/.last_backup
-          if [ ! -f "$marker" ]; then
-            echo "::warning::no backup marker — scripts/backup_db.sh has never succeeded"
-          else
-            age_h=$(( ( $(date +%s) - $(stat -f %m "$marker") ) / 3600 ))
-            echo "last backup: $(cat "$marker") (${age_h}h ago)"
-            [ "$age_h" -lt 36 ] || echo "::warning::database backup is ${age_h}h old"
+          status=/Users/anastasia/olx-backups/status.json
+          if [ ! -f "$status" ]; then
+            echo "::warning::no backup status file, the com.olx.backup-db LaunchAgent has never run"
+            exit 0
           fi
+          field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$status" | head -1; }
+          ok=$(field last_success)
+          state=$(field last_run_state)
+          detail=$(field last_run_detail)
+          echo "last backup run: $(field last_run) UTC, $state ($detail); last local+remote success: $ok UTC"
+          if [ "$ok" = "never" ] || [ -z "$ok" ]; then
+            echo "::warning::database backup has never reached the .69 replica"
+          else
+            age_h=$(( ( $(date -u +%s) - $(date -j -u -f '%Y-%m-%d %H:%M:%S' "$ok" +%s) ) / 3600 ))
+            [ "$age_h" -lt 36 ] || echo "::warning::last database backup that reached the .69 replica is ${age_h}h old"
+          fi
+          [ "$state" = "ok" ] || echo "::warning::last database backup run was $state: $detail"
 
       - name: Set up Python venv
         run: |
