@@ -141,6 +141,11 @@ SITE_CONTACT_EMAIL = "ola@carsbuyer.org"
 # Router, sitemap and the year links all read this one gate, so a page outside the
 # wave stays reachable but is no longer advertised. Widen it again by editing
 # this number only — no code deploy, no data rebuild.
+#
+# 20 -> 60 on 2026-11-14 (b6db752), together with LIQ back at 60 and VENDER back
+# at 80: the site was put back to its pre-2026-10-01 size to measure traffic from
+# ChatGPT against the larger surface. Everything above is the record of why the
+# October cut was made, not a description of what is set now.
 SEO_WAVE_MODELS = "60"
 LIQ_WAVE_MODELS = "60"
 
@@ -154,14 +159,18 @@ INTL_LOCALES = "de,fr,it"
 # deliberately untouched: before the /pt move it ran at this same size and held
 # preco/ano at position 10, so cutting it would throw away pages that were
 # demonstrably working without proving anything.
+#
+# 15 -> 25 on 2026-11-14 (b6db752), with the other waves. The paragraph above is
+# why 15 was chosen in October, not what is set now.
 INTL_WAVE_MODELS = "25"
 INDEXNOW_KEY = "0b2d1d9109041a8e753860fe1b6efb6f"
 
 HISTORY_REPORT_URL = "https://www.carvertical.com/pt"
-# Down from 80 for the same reason as SEO_WAVE_MODELS: the site doubled its URL
-# count in three days in September and lost its index. The seller layer answers
-# "quanto pedir por um X", which is the same corpus the price pages already read,
-# so there is no reason to hold it open past the price layer it depends on.
+# Cut to 20 in October for the same reason as SEO_WAVE_MODELS: the site doubled
+# its URL count in three days in September and lost its index. The seller layer
+# answers "quanto pedir por um X", which is the same corpus the price pages
+# already read, so there is no reason to hold it open past the price layer it
+# depends on. Back at 80 since 2026-11-14 (b6db752), with the other waves.
 VENDER_WAVE_MODELS = "80"
 GOOGLE_CORE = "on"
 GOOGLE_CORE_MODELS = "20"
