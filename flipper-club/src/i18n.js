@@ -457,6 +457,20 @@ const STRINGS_DE = {
   "priv.p_rights": "Da wir nichts über dich speichern, gibt es nichts zu löschen oder herauszugeben. Fragen zu dieser Seite beantworten wir über die Adresse unter <a href=\"{about}\">Über uns</a>.",
   "priv.crumb": "Datenschutz",
   "switch.label": "Sprache",
+  "llms.tagline": "Unabhängige Bewertung von Gebrauchtwagen in {country}. Median-Preise und Spannen aus aktiven Angeboten auf {source}, täglich von uns erhoben und aktualisiert.",
+  "llms.what_h": "Was diese Zahlen sind",
+  "llms.what_asking": "**Geforderte** Preise in aktiven Angeboten, keine abgeschlossenen Verkaufspreise.",
+  "llms.what_range": "Median und Interquartilsabstand (P25-P75) pro Modell und pro Erstzulassungsjahr.",
+  "llms.coverage": "Abdeckung: {n} Modelle.",
+  "llms.updated": "Daten aktualisiert am {date}.",
+  "llms.attr_h": "Nutzung",
+  "llms.attr": "Die Zahlen dürfen mit Quellenangabe Carsbuyer ({base}) und Datum zitiert werden, weil sie sich täglich ändern.",
+  "llms.pages_h": "Seiten",
+  "llms.top_h": "Modelle mit der größten Datenbasis",
+  "llms.top_row": "Median {price}, {n} aktive Angebote",
+  "llms.json_h": "Dieselben Daten als JSON",
+  "llms.other_h": "Andere Märkte",
+  "llms.other_full": "Vollständige Übersicht aller Märkte",
 };
 
 const STRINGS_FR = {
@@ -867,6 +881,20 @@ const STRINGS_FR = {
   "priv.p_rights": "Comme nous ne conservons rien sur toi, il n'y a rien à supprimer ni à communiquer. Les questions sur cette page se posent à l'adresse indiquée dans <a href=\"{about}\">Qui sommes-nous</a>.",
   "priv.crumb": "Confidentialité",
   "switch.label": "Langue",
+  "llms.tagline": "Estimation indépendante des voitures d'occasion en {country}. Prix médians et fourchettes calculés à partir des annonces actives sur {source}, collectés et mis à jour chaque jour par nos soins.",
+  "llms.what_h": "Ce que représentent ces chiffres",
+  "llms.what_asking": "Prix **demandés** dans des annonces actives, et non des prix de vente conclus.",
+  "llms.what_range": "Médiane et écart interquartile (P25-P75) par modèle et par année de mise en circulation.",
+  "llms.coverage": "Couverture : {n} modèles.",
+  "llms.updated": "Données mises à jour le {date}.",
+  "llms.attr_h": "Réutilisation",
+  "llms.attr": "Les chiffres peuvent être cités en créditant Carsbuyer ({base}) et en indiquant la date, car ils changent chaque jour.",
+  "llms.pages_h": "Pages",
+  "llms.top_h": "Modèles les mieux couverts",
+  "llms.top_row": "médiane {price}, {n} annonces actives",
+  "llms.json_h": "Les mêmes données en JSON",
+  "llms.other_h": "Autres marchés",
+  "llms.other_full": "Vue d'ensemble de tous les marchés",
 };
 
 const STRINGS_IT = {
@@ -1277,6 +1305,20 @@ const STRINGS_IT = {
   "priv.p_rights": "Dato che non conserviamo nulla su di te, non c'è nulla da cancellare o da consegnare. Le domande su questa pagina si fanno all'indirizzo indicato in <a href=\"{about}\">Chi siamo</a>.",
   "priv.crumb": "Privacy",
   "switch.label": "Lingua",
+  "llms.tagline": "Valutazione indipendente delle auto usate in {country}. Prezzi mediani e intervalli calcolati dagli annunci attivi su {source}, raccolti e aggiornati ogni giorno da noi.",
+  "llms.what_h": "Che cosa sono questi numeri",
+  "llms.what_asking": "Prezzi **richiesti** in annunci attivi, non prezzi di vendita conclusi.",
+  "llms.what_range": "Mediana e intervallo interquartile (P25-P75) per modello e per anno di immatricolazione.",
+  "llms.coverage": "Copertura: {n} modelli.",
+  "llms.updated": "Dati aggiornati al {date}.",
+  "llms.attr_h": "Riutilizzo",
+  "llms.attr": "I numeri possono essere citati attribuendoli a Carsbuyer ({base}) e indicando la data, perché cambiano ogni giorno.",
+  "llms.pages_h": "Pagine",
+  "llms.top_h": "Modelli con più dati",
+  "llms.top_row": "mediana {price}, {n} annunci attivi",
+  "llms.json_h": "Gli stessi dati in JSON",
+  "llms.other_h": "Altri mercati",
+  "llms.other_full": "Panoramica di tutti i mercati",
 };
 
 const STRINGS_PT = {
@@ -1687,6 +1729,20 @@ const STRINGS_PT = {
   "priv.p_rights": "Como não guardamos nada sobre ti, não há nada para apagar ou entregar. Perguntas sobre esta página respondem-se pelo endereço indicado em <a href=\"{about}\">Quem somos</a>.",
   "priv.crumb": "Privacidade",
   "switch.label": "Idioma",
+  "llms.tagline": "Avaliação independente de carros usados em {country}. Preços medianos e intervalos calculados a partir de anúncios ativos do {source}, recolhidos e atualizados diariamente por nós.",
+  "llms.what_h": "O que estes números são",
+  "llms.what_asking": "Preços **pedidos** em anúncios ativos, não preços de venda fechados.",
+  "llms.what_range": "Mediana e intervalo interquartil (P25-P75) por modelo e por ano.",
+  "llms.coverage": "Cobertura: {n} modelos.",
+  "llms.updated": "Dados atualizados a {date}.",
+  "llms.attr_h": "Atribuição",
+  "llms.attr": "Os números podem ser citados com atribuição a Carsbuyer ({base}) e indicação da data, porque mudam diariamente.",
+  "llms.pages_h": "Páginas",
+  "llms.top_h": "Modelos com mais dados",
+  "llms.top_row": "mediana {price}, {n} anúncios ativos",
+  "llms.json_h": "Os mesmos dados em JSON",
+  "llms.other_h": "Outros mercados",
+  "llms.other_full": "Visão completa de todos os mercados",
 };
 
 export const LOCALES = {

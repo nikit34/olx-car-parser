@@ -700,6 +700,80 @@ await check("robots and llms.txt publish the live locales", async () => {
     "llms.txt does not name the live markets");
 });
 
+await check("each locale has its own llms.txt and every address in it answers", async () => {
+  const robots = await body("/robots.txt");
+  const llmLines = robots.split("\n").filter(l => l.startsWith("LLM-Content:"));
+  assert(llmLines.includes(`LLM-Content: https://${HOST}/llms.txt`),
+    `robots dropped the Portuguese llms.txt: ${llmLines.join(" | ")}`);
+  for (const cc of ["de", "fr", "it"]) {
+    assert(llmLines.includes(`LLM-Content: https://${HOST}/${cc}/llms.txt`),
+      `robots does not advertise the ${cc} llms.txt, so an agent only finds the Portuguese one`);
+  }
+  assert(llmLines.length === 4,
+    `robots advertises ${llmLines.length} llms.txt files, expected the root plus three markets`);
+
+  for (const cc of ["de", "fr", "it"]) {
+    const loc = LOCALES[cc];
+    const r = await get(`/${cc}/llms.txt`);
+    assert(r.status === 200, `/${cc}/llms.txt answers ${r.status}`);
+    assert((r.headers.get("content-type") || "").startsWith("text/plain"),
+      `/${cc}/llms.txt is served as ${r.headers.get("content-type")}`);
+    const txt = await r.text();
+    assert(txt.startsWith(`# Carsbuyer ${loc.countryName}`),
+      `/${cc}/llms.txt does not open with its own market: ${txt.slice(0, 40)}`);
+    assert(txt.includes(loc.strings["llms.top_h"]),
+      `/${cc}/llms.txt is not written in ${cc}`);
+    assert(txt.includes(`https://${HOST}/${cc}/sitemap.xml`),
+      `/${cc}/llms.txt does not point at its own sitemap`);
+    assert(txt.includes(loc.source.name),
+      `/${cc}/llms.txt does not name the source it draws from`);
+
+    const links = [...txt.matchAll(/\((https:\/\/carsbuyer\.org[^)]+)\)/g)].map(m => new URL(m[1]).pathname);
+    const modelLinks = links.filter(u => u.startsWith(`/${cc}/${loc.routes.model}/`));
+    assert(modelLinks.length >= 20,
+      `/${cc}/llms.txt offers only ${modelLinks.length} model pages, which is no better than the sitemap`);
+    for (const path of [...new Set(links)]) {
+      const res = await get(path);
+      assert(res.status === 200, `/${cc}/llms.txt lists ${path} but it answers ${res.status}`);
+    }
+  }
+});
+
+await check("under a publication wave the llms.txt still reaches past the sitemap", async () => {
+  const wave = 5;
+  const gated = { ...env, INTL_WAVE_MODELS: String(wave) };
+  const g = p => worker.fetch(new Request(`https://${HOST}${p}`), gated);
+  for (const cc of ["de", "fr", "it"]) {
+    const loc = LOCALES[cc];
+    const txt = await (await g(`/${cc}/llms.txt`)).text();
+    const listed = new Set([...txt.matchAll(new RegExp(`/${cc}/${loc.routes.model}/([a-z0-9-]+)\\)`, "g"))]
+      .map(m => m[1]));
+    const map = await (await g(`/${cc}/sitemap.xml`)).text();
+    const inMap = new Set([...map.matchAll(new RegExp(`<loc>[^<]*/${cc}/${loc.routes.model}/([a-z0-9-]+)</loc>`, "g"))]
+      .map(m => m[1]));
+    assert(inMap.size === wave,
+      `the ${cc} sitemap holds ${inMap.size} models under a ${wave}-model wave, so the wave is not applied`);
+    const beyond = [...listed].filter(s => !inMap.has(s));
+    assert(beyond.length >= 20,
+      `/${cc}/llms.txt adds only ${beyond.length} models over its sitemap, so the wave hides the corpus from agents too`);
+    for (const slug of beyond.slice(0, 5)) {
+      const res = await g(`/${cc}/${loc.routes.model}/${slug}`);
+      assert(res.status === 200,
+        `/${cc}/llms.txt offers ${slug} outside the wave but the router answers ${res.status}`);
+    }
+  }
+});
+
+await check("with INTL_LOCALES unset no locale llms.txt exists", async () => {
+  for (const cc of ["de", "fr", "it"]) {
+    const r = await get(`/${cc}/llms.txt`, envOff);
+    assert(r.status === 404, `/${cc}/llms.txt answers ${r.status} with no locales live`);
+  }
+  const robots = await body("/robots.txt", envOff);
+  assert(!/LLM-Content: https:\/\/[^/]+\/(de|fr|it)\/llms\.txt/.test(robots),
+    "robots advertises a locale llms.txt while no locale is live");
+});
+
 await check("the Portuguese root is untouched by the expansion", async () => {
   const r = await get("/pt");
   assert(r.status === 200, `/ → ${r.status}`);

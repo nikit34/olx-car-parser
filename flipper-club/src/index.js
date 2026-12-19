@@ -66,7 +66,7 @@ import {
 import { GUIDES, GUIDES_UPDATED, GUIDES_HUB_UPDATED, guideBySlug, guideBlock, renderGuide, renderGuidesHub } from "./guides.js";
 import {
   setIntlLocales, intlLocales, liveLocales, localeForPath, href as ihref,
-  parseAs24Id, valuationKey, t as it, setSlugMarkets,
+  parseAs24Id, valuationKey, t as it, setSlugMarkets, fmtEurL as ifmtEur,
   registerIntlPageModule, intlPageModules, setNavLive,
 } from "./i18n.js";
 import {
@@ -1523,6 +1523,7 @@ async function handleIntl(request, env, url, intl) {
   if (path === `/${R.sobre}`) return intlTrustPage(env, url, loc, "about");
   if (path === `/${R.privacidade}`) return intlPrivacy(env, url, loc);
   if (path === "/sitemap.xml") return intlSitemap(env, url, loc);
+  if (path === "/llms.txt") return intlLlmsTxt(env, url, loc);
   const claimed = matchIntlModule(loc, path);
   if (claimed) return runIntlModule(request, env, url, loc, path, claimed);
   if (path.startsWith(`/${R.model}/`)) {
@@ -2309,6 +2310,72 @@ async function handleLlmsTxt(request, env, url) {
   });
 }
 
+const INTL_LLMS_TOP = 40;
+
+async function intlLlmsTxt(env, url, loc) {
+  const mdoc = await getModels(env, loc.country);
+  const models = (mdoc && mdoc.models) || null;
+  const count = models ? Object.keys(models).length : 0;
+  const built = (mdoc && mdoc.built_at) ? String(mdoc.built_at).slice(0, 10) : null;
+  const base = `https://${url.host}`;
+  const source = loc.source.name;
+  const top = models
+    ? Object.entries(models)
+        .filter(([, r]) => (r.n || 0) > 0)
+        .sort((a, b) => (b[1].n || 0) - (a[1].n || 0) || (a[0] < b[0] ? -1 : 1))
+        .slice(0, INTL_LLMS_TOP)
+        .map(([slug, r]) =>
+          `- [${r.b} ${r.m}](${base}${ihref(loc, "model", slug)}): `
+          + it(loc, "llms.top_row", { price: ifmtEur(loc, r.fm), n: r.n }))
+    : [];
+  const others = liveLocales().filter(l => l.code !== loc.code);
+  const body = [
+    `# Carsbuyer ${loc.countryName}`,
+    "",
+    `> ${it(loc, "llms.tagline", { country: loc.countryName, source })}`,
+    "",
+    `## ${it(loc, "llms.what_h")}`,
+    "",
+    `- ${it(loc, "llms.what_asking")}`,
+    `- ${it(loc, "llms.what_range")}`,
+    count ? `- ${it(loc, "llms.coverage", { n: count })}` : null,
+    built ? `- ${it(loc, "llms.updated", { date: built })}` : null,
+    "",
+    `## ${it(loc, "llms.attr_h")}`,
+    "",
+    it(loc, "llms.attr", { base }),
+    "",
+    `## ${it(loc, "llms.pages_h")}`,
+    "",
+    `- [${it(loc, "hub.h1", { country: loc.countryName })}](${base}${ihref(loc, "hub")})`,
+    `- [Sitemap](${base}${loc.prefix}/sitemap.xml)`,
+    top.length ? "" : null,
+    top.length ? `## ${it(loc, "llms.top_h")}` : null,
+    top.length ? "" : null,
+    ...top,
+    "",
+    `## ${it(loc, "llms.json_h")}`,
+    "",
+    `- \`${base}${loc.prefix}/${loc.routes.model}/{slug}.json\``,
+    `- \`${base}${loc.prefix}/${loc.routes.model}/{slug}/{year}.json\``,
+    "",
+    `## ${it(loc, "llms.other_h")}`,
+    "",
+    ...others.map(l =>
+      `- [${l.countryName} — ${l.source.name}](${base}${ihref(l, "hub")}) (${l.lang})`),
+    `- [Portugal — OLX](${base}${PT_PREFIX}/precos) (pt-PT)`,
+    `- [${it(loc, "llms.other_full")}](${base}/llms.txt)`,
+    "",
+  ].filter(v => v !== null).join("\n");
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "cache-control": "public, max-age=3600",
+    },
+  });
+}
+
 function llmsLocaleSection(base) {
   const live = liveLocales();
   if (!live.length) return [];
@@ -2368,7 +2435,8 @@ async function handleRobots(request, env, url) {
     // Not a search-ranking signal — no engine ranks on it. It is an
     // agent-readiness convenience: a single fetch that tells a tool-using
     // model what this site holds and how to reach it.
-    `LLM-Content: https://${url.host}/llms.txt`, "",
+    `LLM-Content: https://${url.host}/llms.txt`,
+    ...liveLocales().map(l => `LLM-Content: https://${url.host}${l.prefix}/llms.txt`), "",
   ].join("\n");
   return new Response(body, {
     status: 200,
