@@ -107,6 +107,19 @@ pg_restore --no-owner --no-privileges -d olx_restore_test /tmp/olx_cars.dump
 Verified 2026-08-29: restored copy matched production row-for-row across all
 seven tables.
 
+Verified again 2026-12-19 on the new script's output: the 06:20 dump (279 MB, SHA-256
+identical on the host and on .69) restored in 32 s with no errors into a 1.25 GB
+database. Columns, indexes, constraints and sequences matched production exactly. Per
+row (md5 of the whole row, by id or uuid), every row that existed at dump time was in
+production and nothing extra; `listing_photos`, `market_stats` and `price_snapshots`
+matched 100%. The rows that differed were exactly the ones touched after 06:20:
+listings rescraped (41 512), sellers refreshed (873), unmatched listings seen again
+(1 489), and relist events updated in place by the 16:17 detection run (2 412).
+
+Compare that way, not by `count(*)`: production keeps writing, so counts drift
+within minutes. Hash rows up to the dump's max id in both databases and `join` the
+two lists; any change should be explained by a timestamp after the dump.
+
 ## History
 
 The database was SQLite until 2026-08-28, when it moved to PostgreSQL 17 on
