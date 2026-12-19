@@ -511,9 +511,11 @@ jobs:
           echo "anomaly_rc=$ANOM_RC" >> "$GITHUB_OUTPUT"
           echo "hazard_rc=$HAZ_RC"   >> "$GITHUB_OUTPUT"
           echo "relists_rc=$REL_RC"  >> "$GITHUB_OUTPUT"
-          if [ $ANOM_RC -ne 0 ]; then echo "::warning::train-anomaly failed (rc=$ANOM_RC)"; fi
-          if [ $HAZ_RC -ne 0 ];  then echo "::warning::train-hazard failed (rc=$HAZ_RC)";   fi
-          if [ $REL_RC -ne 0 ];  then echo "::warning::detect_relists failed (rc=$REL_RC)"; fi
+          STEP_RC=0
+          if [ $ANOM_RC -ne 0 ]; then echo "::error::train-anomaly failed (rc=$ANOM_RC)"; STEP_RC=1; fi
+          if [ $HAZ_RC -ne 0 ];  then echo "::error::train-hazard failed (rc=$HAZ_RC)";   STEP_RC=1; fi
+          if [ $REL_RC -ne 0 ];  then echo "::error::detect_relists failed (rc=$REL_RC)"; STEP_RC=1; fi
+          exit $STEP_RC
 
       - name: Verify fresh bundle is loadable
         # Last-mile contract check between save_model (just ran) and
