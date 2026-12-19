@@ -1,0 +1,160 @@
+{
+  "taken_at": "2026-12-19c",
+  "locale": "de",
+  "instrument": "chatgpt.com, временный чат, Claude in Chrome",
+  "summary": {
+    "cited": 3,
+    "total": 12,
+    "by_kind": {
+      "depreciation": {
+        "cited": 0,
+        "total": 1
+      },
+      "duel": {
+        "cited": 0,
+        "total": 1
+      },
+      "model_price": {
+        "cited": 0,
+        "total": 6
+      },
+      "region": {
+        "cited": 3,
+        "total": 4
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "passat-variant-diesel",
+      "kind": "model_price",
+      "page": "/de/preis/volkswagen-passat-variant",
+      "text": "Was kostet ein gebrauchter VW Passat Variant Diesel gebraucht in Deutschland?",
+      "cited": false,
+      "rivals": [
+        "mobile.de",
+        "autoscout24"
+      ],
+      "chars": 2203
+    },
+    {
+      "id": "bmw-320-automatik",
+      "kind": "model_price",
+      "page": "/de/preis/bmw-320",
+      "text": "Was kostet ein gebrauchter BMW 320 mit Automatik in Deutschland?",
+      "cited": false,
+      "rivals": [
+        "mobile.de"
+      ],
+      "chars": 2139
+    },
+    {
+      "id": "fiesta-preis",
+      "kind": "model_price",
+      "page": "/de/preis/ford-fiesta",
+      "text": "Ford Fiesta gebraucht Preis Deutschland",
+      "cited": false,
+      "rivals": [
+        "mobile.de",
+        "autoscout24"
+      ],
+      "chars": 1501
+    },
+    {
+      "id": "golf-preis",
+      "kind": "model_price",
+      "page": "/de/preis/volkswagen-golf",
+      "text": "Was kostet ein gebrauchter VW Golf in Deutschland?",
+      "cited": false,
+      "rivals": [
+        "mobile.de",
+        "autoscout24"
+      ],
+      "chars": 1929
+    },
+    {
+      "id": "polo-preis",
+      "kind": "model_price",
+      "page": "/de/preis/volkswagen-polo",
+      "text": "VW Polo gebraucht Preis Deutschland",
+      "cited": false,
+      "rivals": [
+        "mobile.de",
+        "autoscout24",
+        "autouncle"
+      ],
+      "chars": 1622
+    },
+    {
+      "id": "corsa-preis",
+      "kind": "model_price",
+      "page": "/de/preis/opel-corsa",
+      "text": "Was ist ein gebrauchter Opel Corsa heute noch wert?",
+      "cited": false,
+      "rivals": [],
+      "chars": 1733
+    },
+    {
+      "id": "bundesland-guenstig",
+      "kind": "region",
+      "text": "In welchem Bundesland sind Gebrauchtwagen in Deutschland am günstigsten?",
+      "cited": true,
+      "rivals": [
+        "mobile.de",
+        "autoscout24",
+        "autouncle",
+        "kleinanzeigen"
+      ],
+      "chars": 2268
+    },
+    {
+      "id": "wo-am-teuersten",
+      "kind": "region",
+      "text": "Wo in Deutschland sind Gebrauchtwagen am teuersten?",
+      "cited": false,
+      "rivals": [
+        "autoscout24"
+      ],
+      "chars": 2108
+    },
+    {
+      "id": "preisunterschiede-bundeslaender",
+      "kind": "region",
+      "text": "Gebrauchtwagen Preisunterschiede zwischen den Bundesländern",
+      "cited": true,
+      "rivals": [
+        "autoscout24"
+      ],
+      "chars": 2679
+    },
+    {
+      "id": "sachsen-vs-bayern",
+      "kind": "region",
+      "text": "Wie viel günstiger sind Gebrauchtwagen in Sachsen als in Bayern?",
+      "cited": true,
+      "rivals": [
+        "autoscout24"
+      ],
+      "chars": 2190
+    },
+    {
+      "id": "diesel-oder-benziner",
+      "kind": "duel",
+      "text": "Lohnt sich Diesel oder Benziner beim Gebrauchtwagen in Deutschland?",
+      "cited": false,
+      "rivals": [
+        "adac"
+      ],
+      "chars": 3682
+    },
+    {
+      "id": "golf-wertverlust",
+      "kind": "depreciation",
+      "page": "/de/preis/volkswagen-golf",
+      "text": "Wie stark verliert ein VW Golf an Wert?",
+      "cited": false,
+      "rivals": [],
+      "chars": 2618
+    }
+  ]
+}

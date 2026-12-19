@@ -34,6 +34,8 @@ import argparse
 import json
 import re
 import sys
+import urllib.error
+import urllib.request
 from datetime import date
 from pathlib import Path
 from urllib.parse import quote
@@ -46,6 +48,8 @@ HISTORY = ROOT / "data" / "citation_history"
 
 CHAT_URL = "https://chatgpt.com/?temporary-chat=true&q={q}"
 MIN_ANSWER_CHARS = 200
+THIN_SAMPLE = 60
+UA = "carsbuyer-citation/1.0"
 
 
 def load_config(path: Path = CONFIG) -> dict:
@@ -205,16 +209,80 @@ def render_ask(cfg: dict, questions: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def page_url(cfg: dict, page: str) -> str:
+    return f"https://{cfg.get('host') or 'carsbuyer.org'}{page}.json"
+
+
+def fetch_page(url: str) -> tuple[int, dict | None]:
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return r.status, json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as err:
+        return err.code, None
+    except (urllib.error.URLError, json.JSONDecodeError, TimeoutError):
+        return 0, None
+
+
+def coverage(cfg: dict, questions: list[dict], fetcher=fetch_page) -> list[dict]:
+    """Есть ли под вопросом страница и на какой выборке она стоит.
+
+    Список вопросов, собранный из тех моделей, которые мы и так публикуем,
+    меряет сам себя. Эта проверка кладет покрытие рядом с замером, чтобы
+    перекос было видно в данных, а не только в голове.
+    """
+    rows = []
+    for q in questions:
+        page = q.get("page")
+        if not page:
+            rows.append({"id": q["id"], "kind": q["kind"], "page": None,
+                         "status": None, "sample": None})
+            continue
+        status, doc = fetcher(page_url(cfg, page))
+        rows.append({"id": q["id"], "kind": q["kind"], "page": page,
+                     "status": status, "sample": (doc or {}).get("sample_size")})
+    return rows
+
+
+def render_coverage(rows: list[dict]) -> str:
+    lines = ["под какими вопросами есть страница и на чем она стоит:", ""]
+    weak = 0
+    for r in rows:
+        if r["page"] is None:
+            lines.append(f"  {r['id']:<32} {r['kind']:<13} страницы нет по замыслу")
+            continue
+        if r["status"] != 200:
+            note = f"HTTP {r['status']}"
+            weak += 1
+        elif r["sample"] is None:
+            note = "в ответе нет размера выборки"
+            weak += 1
+        elif r["sample"] < THIN_SAMPLE:
+            note = f"выборка {r['sample']}, это мало"
+            weak += 1
+        else:
+            note = f"выборка {r['sample']}"
+        lines.append(f"  {r['id']:<32} {r['kind']:<13} {r['page']}  {note}")
+    lines.append("")
+    lines.append("все страницы на месте" if not weak else f"вопросов без опоры: {weak}")
+    return "\n".join(lines)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--locale", default="de")
     ap.add_argument("--ask", action="store_true", help="напечатать вопросы и адреса для прогона")
     ap.add_argument("--ingest", metavar="FILE", help="разобрать собранные ответы, - читает stdin")
     ap.add_argument("--compare", action="store_true", help="сравнить два последних замера")
+    ap.add_argument("--coverage", action="store_true", help="проверить, есть ли страница под каждым вопросом")
     ap.add_argument("--date", default=date.today().isoformat())
     args = ap.parse_args()
 
     cfg = load_config()
+
+    if args.coverage:
+        print(render_coverage(coverage(cfg, questions_for(cfg, args.locale))))
+        return 0
 
     if args.compare:
         snaps = load_snapshots(args.locale)

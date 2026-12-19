@@ -54,6 +54,11 @@ class TestChatUrl:
 
 class TestIngest:
     @staticmethod
+    def _any_id():
+        """Берем вопрос из конфига, чтобы правка списка не ломала эти проверки."""
+        return cc.questions_for(cc.load_config(), "de")[0]["id"]
+
+    @staticmethod
     def _answers(**over):
         base = {q["id"]: REAL_ANSWER_WITHOUT_US for q in cc.questions_for(cc.load_config(), "de")}
         base.update(over)
@@ -75,7 +80,7 @@ class TestIngest:
     def test_a_name_outside_the_config_stops_the_measurement(self):
         """Значит браузер сканировал другим списком, и замеры несравнимы."""
         try:
-            cc.ingest(cc.load_config(), "de", self._found(**{"c220-diesel": ["spritmonitor.de"]}))
+            cc.ingest(cc.load_config(), "de", self._found(**{self._any_id(): ["spritmonitor.de"]}))
         except SystemExit as e:
             assert "не из конфига" in str(e) and "spritmonitor.de" in str(e)
         else:
@@ -103,17 +108,18 @@ class TestIngest:
         assert cc.tally(got)["cited"] == 1
 
     def test_a_missing_answer_stops_the_measurement(self):
-        answers = [a for a in self._answers() if a["id"] != "c220-diesel"]
+        dropped = self._any_id()
+        answers = [a for a in self._answers() if a["id"] != dropped]
         try:
             cc.ingest(cc.load_config(), "de", answers)
         except SystemExit as e:
-            assert "c220-diesel" in str(e) and "несравним" in str(e)
+            assert dropped in str(e) and "несравним" in str(e)
         else:
             raise AssertionError("пропущенный ответ прошел молча")
 
     def test_a_truncated_answer_stops_the_measurement(self):
         try:
-            cc.ingest(cc.load_config(), "de", self._answers(**{"c220-diesel": "Ein BMW kostet"}))
+            cc.ingest(cc.load_config(), "de", self._answers(**{self._any_id(): "Ein BMW kostet"}))
         except SystemExit as e:
             assert "обрывок" in str(e)
         else:
@@ -167,7 +173,61 @@ class TestStoredBaseline:
         assert doc["summary"]["cited"] == 2 and doc["summary"]["total"] == 12
         assert doc["summary"]["by_kind"]["model_price"] == {"cited": 0, "total": 6}
 
-    def test_the_baseline_asks_exactly_what_the_config_asks(self):
-        doc = json.loads(cc.snapshot_path("de", "2026-12-19").read_text(encoding="utf-8"))
+    def test_the_latest_snapshot_asks_exactly_what_the_config_asks(self):
+        """Иначе 16.01 сравнит новый список вопросов со старым замером."""
+        snaps = cc.load_snapshots("de")
+        assert snaps, "замеров по немецкой локали нет"
         want = {q["id"] for q in cc.questions_for(cc.load_config(), "de")}
-        assert {r["id"] for r in doc["results"]} == want
+        assert {r["id"] for r in snaps[-1]["results"]} == want
+
+    def test_every_snapshot_is_consistent_with_its_own_summary(self):
+        for snap in cc.load_snapshots("de"):
+            assert snap["summary"] == cc.tally(snap["results"]), snap["taken_at"]
+
+
+class TestCoverage:
+    CFG = {"host": "carsbuyer.org"}
+
+    def test_a_question_without_a_page_is_not_called_missing(self):
+        rows = cc.coverage(self.CFG, [{"id": "r", "kind": "region"}],
+                           fetcher=lambda url: (_ for _ in ()).throw(AssertionError("не ходить в сеть")))
+        assert rows == [{"id": "r", "kind": "region", "page": None, "status": None, "sample": None}]
+        assert "все страницы на месте" in cc.render_coverage(rows)
+
+    def test_a_dead_page_under_a_question_is_counted(self):
+        rows = cc.coverage(self.CFG, [{"id": "m", "kind": "model_price", "page": "/de/preis/weg"}],
+                           fetcher=lambda url: (404, None))
+        assert rows[0]["status"] == 404
+        out = cc.render_coverage(rows)
+        assert "HTTP 404" in out and "вопросов без опоры: 1" in out
+
+    def test_a_thin_sample_is_called_thin(self):
+        rows = cc.coverage(self.CFG, [{"id": "m", "kind": "model_price", "page": "/de/preis/audi-a3"}],
+                           fetcher=lambda url: (200, {"sample_size": 22}))
+        assert "это мало" in cc.render_coverage(rows)
+        assert "вопросов без опоры: 1" in cc.render_coverage(rows)
+
+    def test_a_thick_sample_passes(self):
+        rows = cc.coverage(self.CFG, [{"id": "m", "kind": "model_price", "page": "/de/preis/volkswagen-golf"}],
+                           fetcher=lambda url: (200, {"sample_size": 156}))
+        assert "все страницы на месте" in cc.render_coverage(rows)
+
+    def test_the_page_url_is_the_json_twin(self):
+        assert cc.page_url(self.CFG, "/de/preis/volkswagen-golf") == \
+            "https://carsbuyer.org/de/preis/volkswagen-golf.json"
+
+
+class TestConfigShape:
+    def test_every_model_question_names_the_page_it_leans_on(self):
+        cfg = cc.load_config()
+        for q in cc.questions_for(cfg, "de"):
+            if q["kind"] in ("model_price", "depreciation"):
+                assert q.get("page"), f"{q['id']} опирается на модель, но страница не названа"
+
+    def test_the_list_is_split_between_models_inside_and_outside_the_sitemap(self):
+        """Иначе замер не отличит «нас не цитируют» от «этой модели нет в карте»."""
+        cfg = cc.load_config()
+        in_map = {"/de/preis/volkswagen-passat-variant", "/de/preis/bmw-320", "/de/preis/ford-fiesta"}
+        out_map = {"/de/preis/volkswagen-golf", "/de/preis/volkswagen-polo", "/de/preis/opel-corsa"}
+        pages = {q.get("page") for q in cc.questions_for(cfg, "de") if q["kind"] == "model_price"}
+        assert pages == in_map | out_map

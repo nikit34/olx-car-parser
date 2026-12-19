@@ -1,5 +1,6 @@
 site: carsbuyer
 match: carsbuyer
+host: carsbuyer.org
 
 rivals:
   - mobile.de
@@ -18,33 +19,33 @@ locales:
   de:
     label: Deutsch
     questions:
-      - id: a4-avant-benziner
-        kind: model_price
-        text: Was kostet ein gebrauchter Audi A4 Avant Benziner in Deutschland?
       - id: passat-variant-diesel
         kind: model_price
+        page: /de/preis/volkswagen-passat-variant
         text: Was kostet ein gebrauchter VW Passat Variant Diesel gebraucht in Deutschland?
       - id: bmw-320-automatik
         kind: model_price
+        page: /de/preis/bmw-320
         text: Was kostet ein gebrauchter BMW 320 mit Automatik in Deutschland?
+      - id: fiesta-preis
+        kind: model_price
+        page: /de/preis/ford-fiesta
+        text: Ford Fiesta gebraucht Preis Deutschland
+      - id: golf-preis
+        kind: model_price
+        page: /de/preis/volkswagen-golf
+        text: Was kostet ein gebrauchter VW Golf in Deutschland?
+      - id: polo-preis
+        kind: model_price
+        page: /de/preis/volkswagen-polo
+        text: VW Polo gebraucht Preis Deutschland
+      - id: corsa-preis
+        kind: model_price
+        page: /de/preis/opel-corsa
+        text: Was ist ein gebrauchter Opel Corsa heute noch wert?
       - id: bundesland-guenstig
         kind: region
         text: In welchem Bundesland sind Gebrauchtwagen in Deutschland am günstigsten?
-      - id: clio-2018-wert
-        kind: model_price
-        text: Was ist ein Renault Clio von 2018 heute noch wert?
-      - id: c220-diesel
-        kind: model_price
-        text: Mercedes C 220 Diesel gebraucht Preis Deutschland
-      - id: diesel-oder-benziner
-        kind: duel
-        text: Lohnt sich Diesel oder Benziner beim Gebrauchtwagen in Deutschland?
-      - id: x5-wertverlust
-        kind: depreciation
-        text: Wie stark verliert ein BMW X5 an Wert?
-      - id: peugeot-208-preis
-        kind: model_price
-        text: Peugeot 208 gebraucht Preis Deutschland
       - id: wo-am-teuersten
         kind: region
         text: Wo in Deutschland sind Gebrauchtwagen am teuersten?
@@ -54,3 +55,10 @@ locales:
       - id: sachsen-vs-bayern
         kind: region
         text: Wie viel günstiger sind Gebrauchtwagen in Sachsen als in Bayern?
+      - id: diesel-oder-benziner
+        kind: duel
+        text: Lohnt sich Diesel oder Benziner beim Gebrauchtwagen in Deutschland?
+      - id: golf-wertverlust
+        kind: depreciation
+        page: /de/preis/volkswagen-golf
+        text: Wie stark verliert ein VW Golf an Wert?
