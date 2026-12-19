@@ -1638,7 +1638,7 @@ async function intlModel(env, url, loc, tail) {
     const published = intlPublishedYears(loc, c.models, slug, rec, c.builtAt);
     const cell = published.includes(year) ? intlYearCell(rec, year) : null;
     if (!cell) {
-      if (published.length && (rec.yr || []).some(x => x.y === year)) {
+      if (year >= 1950 && year <= new Date().getUTCFullYear() + 1) {
         return new Response(null, {
           status: 301,
           headers: { location: `${modelUrl}${wantsJson ? ".json" : ""}` },

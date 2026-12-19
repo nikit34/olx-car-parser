@@ -998,8 +998,13 @@ await check("an intl wave gates the router, the sitemap and the on-page links to
   const inYear = yearPageYears(deModels[inWave[0]])[0];
 
   assert((await g(`/de/preis/${outside}`)).status === 200, "the wave hid a model page, not just its years");
-  assert((await g(`/de/preis/${outside}/${outYear}`)).status === 404,
-    "a year page outside the wave still answers");
+  const outside301 = await g(`/de/preis/${outside}/${outYear}`);
+  assert(outside301.status === 301,
+    `a year page outside the wave answers ${outside301.status}, not a redirect to its live model page`);
+  assert(outside301.headers.get("location") === `https://${HOST}/de/preis/${outside}`,
+    `the year page outside the wave redirects to ${outside301.headers.get("location")}`);
+  assert((await g(`/de/preis/${outside}/1700`)).status === 404,
+    "a year that cannot exist still answers");
   assert((await g(`/de/preis/${inWave[0]}/${inYear}`)).status === 200,
     "a year page inside the wave does not answer");
 
