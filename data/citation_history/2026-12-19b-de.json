@@ -1,0 +1,158 @@
+{
+  "taken_at": "2026-12-19b",
+  "locale": "de",
+  "instrument": "chatgpt.com, временный чат, Claude in Chrome",
+  "summary": {
+    "cited": 2,
+    "total": 12,
+    "by_kind": {
+      "depreciation": {
+        "cited": 0,
+        "total": 1
+      },
+      "duel": {
+        "cited": 0,
+        "total": 1
+      },
+      "model_price": {
+        "cited": 0,
+        "total": 6
+      },
+      "region": {
+        "cited": 2,
+        "total": 4
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "a4-avant-benziner",
+      "kind": "model_price",
+      "text": "Was kostet ein gebrauchter Audi A4 Avant Benziner in Deutschland?",
+      "cited": false,
+      "rivals": [
+        "mobile.de",
+        "autoscout24"
+      ],
+      "chars": 2294
+    },
+    {
+      "id": "passat-variant-diesel",
+      "kind": "model_price",
+      "text": "Was kostet ein gebrauchter VW Passat Variant Diesel gebraucht in Deutschland?",
+      "cited": false,
+      "rivals": [
+        "mobile.de",
+        "autoscout24"
+      ],
+      "chars": 2292
+    },
+    {
+      "id": "bmw-320-automatik",
+      "kind": "model_price",
+      "text": "Was kostet ein gebrauchter BMW 320 mit Automatik in Deutschland?",
+      "cited": false,
+      "rivals": [
+        "mobile.de"
+      ],
+      "chars": 2423
+    },
+    {
+      "id": "bundesland-guenstig",
+      "kind": "region",
+      "text": "In welchem Bundesland sind Gebrauchtwagen in Deutschland am günstigsten?",
+      "cited": false,
+      "rivals": [
+        "mobile.de",
+        "autoscout24",
+        "autouncle",
+        "kleinanzeigen"
+      ],
+      "chars": 2296
+    },
+    {
+      "id": "clio-2018-wert",
+      "kind": "model_price",
+      "text": "Was ist ein Renault Clio von 2018 heute noch wert?",
+      "cited": false,
+      "rivals": [
+        "mobile.de",
+        "autoscout24"
+      ],
+      "chars": 1724
+    },
+    {
+      "id": "c220-diesel",
+      "kind": "model_price",
+      "text": "Mercedes C 220 Diesel gebraucht Preis Deutschland",
+      "cited": false,
+      "rivals": [
+        "mobile.de"
+      ],
+      "chars": 1724
+    },
+    {
+      "id": "diesel-oder-benziner",
+      "kind": "duel",
+      "text": "Lohnt sich Diesel oder Benziner beim Gebrauchtwagen in Deutschland?",
+      "cited": false,
+      "rivals": [
+        "adac"
+      ],
+      "chars": 4115
+    },
+    {
+      "id": "x5-wertverlust",
+      "kind": "depreciation",
+      "text": "Wie stark verliert ein BMW X5 an Wert?",
+      "cited": false,
+      "rivals": [
+        "autouncle"
+      ],
+      "chars": 3037
+    },
+    {
+      "id": "peugeot-208-preis",
+      "kind": "model_price",
+      "text": "Peugeot 208 gebraucht Preis Deutschland",
+      "cited": false,
+      "rivals": [
+        "mobile.de",
+        "autoscout24"
+      ],
+      "chars": 1676
+    },
+    {
+      "id": "wo-am-teuersten",
+      "kind": "region",
+      "text": "Wo in Deutschland sind Gebrauchtwagen am teuersten?",
+      "cited": false,
+      "rivals": [
+        "mobile.de",
+        "autoscout24"
+      ],
+      "chars": 2330
+    },
+    {
+      "id": "preisunterschiede-bundeslaender",
+      "kind": "region",
+      "text": "Gebrauchtwagen Preisunterschiede zwischen den Bundesländern",
+      "cited": true,
+      "rivals": [
+        "mobile.de",
+        "autoscout24"
+      ],
+      "chars": 3310
+    },
+    {
+      "id": "sachsen-vs-bayern",
+      "kind": "region",
+      "text": "Wie viel günstiger sind Gebrauchtwagen in Sachsen als in Bayern?",
+      "cited": true,
+      "rivals": [
+        "autoscout24"
+      ],
+      "chars": 1948
+    }
+  ]
+}
