@@ -34,6 +34,8 @@ const REGION_PREPOSITION_DEFAULT = { de: "in", fr: "en", it: "in", pt: "em" };
 
 const FACET_SLUGS = {
   de: { gasolina: "benzin", automatica: "automatik", manual: "schaltgetriebe" },
+  fr: { gasolina: "essence", automatica: "automatique", manual: "manuelle" },
+  it: { gasolina: "benzina", automatica: "automatico", manual: "manuale" },
 };
 
 function locCode(loc) {

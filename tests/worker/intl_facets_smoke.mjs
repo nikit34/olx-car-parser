@@ -163,24 +163,31 @@ await check("every published cut of every model answers 200", async () => {
   assert(!bad.length, `${bad.length} cut pages did not answer 200: ${bad.slice(0, 4).join("; ")}`);
 });
 
-await check("a cut segment is a German word and the Portuguese one still redirects to it", async () => {
-  const renamed = facetTargets.filter(f => P.facet("de", f.slug, f.key) !== P.rawFacet("de", f.slug, f.key));
-  assert(renamed.length, "no cut segment is localised in German, the slug map is not applied");
-  for (const f of renamed) {
-    const seg = P.facet("de", f.slug, f.key).split("/").pop();
-    assert(!/^(gasolina|automatica|manual)$/.test(seg), `${f.key} still reaches German as "${seg}"`);
-    const old = await get(P.rawFacet("de", f.slug, f.key));
-    assert(old.status === 301, `${P.rawFacet("de", f.slug, f.key)} answers ${old.status}, not 301`);
-    assert(String(old.headers.get("location") || "").endsWith(P.facet("de", f.slug, f.key)),
-      `${f.key} redirects to ${old.headers.get("location")}`);
-    const twin = await get(`${P.rawFacet("de", f.slug, f.key)}.json`);
-    assert(twin.status === 301, `the JSON twin of ${f.key} answers ${twin.status}, not 301`);
+await check("a cut segment is a local word in every market and the Portuguese one still redirects to it", async () => {
+  for (const code of ["de", "fr", "it"]) {
+    const renamed = facetTargets.filter(f => P.facet(code, f.slug, f.key) !== P.rawFacet(code, f.slug, f.key));
+    assert(renamed.length, `no cut segment is localised in ${code}, the slug map is not applied`);
+    const kinds = new Set(renamed.map(f => f.kind));
+    assert(kinds.has("fuel") && kinds.has("transmission"),
+      `${code} localises only ${[...kinds].join(", ")}, so one kind of cut still reads Portuguese`);
+    for (const f of renamed) {
+      const seg = P.facet(code, f.slug, f.key).split("/").pop();
+      assert(!/^(gasolina|automatica|manual)$/.test(seg), `${f.key} still reaches ${code} as "${seg}"`);
+      const old = await get(P.rawFacet(code, f.slug, f.key));
+      assert(old.status === 301, `${P.rawFacet(code, f.slug, f.key)} answers ${old.status}, not 301`);
+      assert(String(old.headers.get("location") || "").endsWith(P.facet(code, f.slug, f.key)),
+        `${f.key} in ${code} redirects to ${old.headers.get("location")}`);
+      const twin = await get(`${P.rawFacet(code, f.slug, f.key)}.json`);
+      assert(twin.status === 301, `the JSON twin of ${f.key} in ${code} answers ${twin.status}, not 301`);
+      const live = await get(P.facet(code, f.slug, f.key));
+      assert(live.status === 200, `the localised ${f.key} in ${code} answers ${live.status}`);
+    }
   }
-  for (const code of ["fr", "it"]) {
-    const sample = P.facet(code, fuelTarget.slug, fuelTarget.key);
-    assert(sample === P.rawFacet(code, fuelTarget.slug, fuelTarget.key),
-      `${code} was not asked for, but its cut segment changed to ${sample}`);
-  }
+  const petrol = facetTargets.find(f => f.key === "gasolina");
+  assert(petrol, "the fixture has no petrol cut, so the spelling check never ran");
+  const segs = ["de", "fr", "it"].map(code => P.facet(code, petrol.slug, petrol.key).split("/").pop());
+  assert(new Set(segs).size === segs.length,
+    `two markets spell petrol the same way (${segs.join(", ")}), so one of them is not translated`);
 });
 
 await check("the three cut kinds each say what they are comparing against", async () => {
