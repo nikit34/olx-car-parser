@@ -3,7 +3,7 @@ import worker from "../../flipper-club/src/index.js";
 import { comparePairs, comparePairKey, comparePriceGap } from "../../flipper-club/src/seo-pages.js";
 import { LOCALES, setIntlLocales } from "../../flipper-club/src/i18n.js";
 import {
-  gapRows, intlCompareSitemap,
+  gapRows, GAP_TABLE_ROWS, intlCompareSitemap,
   renderIntlComparePage, renderIntlCompareHub, renderIntlValuationGap, renderIntlModelWidget,
 } from "../../flipper-club/src/intl-compare.js";
 
@@ -295,8 +295,10 @@ await check("the valuation-gap page splits both directions without repeating a m
     assert(deModels[slug] && deModels[slug].gm > 0,
       `${slug} is listed without a published fair-value band`);
   }
-  assert(linked.length === GAPS.filter(x => x.gap !== 0).length,
-    `the page lists ${linked.length} models, ${GAPS.length} carry a band`);
+  const over = Math.min(GAPS.filter(x => x.gap > 0).length, GAP_TABLE_ROWS);
+  const under = Math.min(GAPS.filter(x => x.gap < 0).length, GAP_TABLE_ROWS);
+  assert(linked.length === over + under,
+    `the page lists ${linked.length} models, the two tables hold ${over} + ${under}`);
   assert(html.includes("Schätzwert") || html.includes("Geschätzter Wert"),
     "the page does not use the German term for the estimate");
   assertClean("de", html, "the German valuation-gap page");

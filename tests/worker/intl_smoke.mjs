@@ -269,8 +269,17 @@ await check("the JSON twins answer under every locale prefix", async () => {
 
 await check("a year page renders and a thin year 301s to its model, on every market", async () => {
   const published = new Set(deepYears);
-  const thin = (deModels[deep].yr || []).find(c => typeof c.y === "number" && !published.has(c.y));
-  assert(thin, "the fixture has no thin year to test the redirect with");
+  let thinSlug = deep;
+  let thin = (deModels[deep].yr || []).find(c => typeof c.y === "number" && !published.has(c.y));
+  if (!thin) {
+    for (const [slug, rec] of Object.entries(deModels)) {
+      const pub = new Set(yearPageYears(rec));
+      if (!pub.size) continue;
+      const cell = (rec.yr || []).find(c => typeof c.y === "number" && !pub.has(c.y));
+      if (cell) { thinSlug = slug; thin = cell; break; }
+    }
+  }
+  assert(thin, "no model in this blob has a thin year, so the redirect stays unchecked");
   for (const [code, m] of Object.entries(MARKETS)) {
     const path = `${m.model(deep)}/${deepYears[0]}`;
     const r = await get(path);
@@ -281,13 +290,13 @@ await check("a year page renders and a thin year 301s to its model, on every mar
       `${path} canonical is wrong`);
     assertOwnLanguage(code, path, html);
 
-    const red = await get(`${m.model(deep)}/${thin.y}`);
-    assert(red.status === 301, `${m.model(deep)}/${thin.y} → ${red.status}, expected 301`);
-    assert(new URL(red.headers.get("location")).pathname === m.model(deep),
+    const red = await get(`${m.model(thinSlug)}/${thin.y}`);
+    assert(red.status === 301, `${m.model(thinSlug)}/${thin.y} → ${red.status}, expected 301`);
+    assert(new URL(red.headers.get("location")).pathname === m.model(thinSlug),
       `a thin year redirects to ${red.headers.get("location")}`);
-    const redJson = await get(`${m.model(deep)}/${thin.y}.json`);
+    const redJson = await get(`${m.model(thinSlug)}/${thin.y}.json`);
     assert(redJson.status === 301
-      && new URL(redJson.headers.get("location")).pathname === `${m.model(deep)}.json`,
+      && new URL(redJson.headers.get("location")).pathname === `${m.model(thinSlug)}.json`,
       `${code}: the JSON twin of a thin year does not point at the model's JSON twin`);
     assert((await get(`${m.model(deep)}/1900`)).status === 404,
       `${code}: a year we never had data for is not a 404`);

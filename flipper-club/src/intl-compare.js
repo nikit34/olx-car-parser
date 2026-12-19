@@ -12,7 +12,7 @@ import { intlProvenance } from "./pages-intl.js";
 
 const CMP_YEARS_SHOWN = 12;
 const GAP_MIN_MODELS = 4;
-const GAP_TABLE_ROWS = 25;
+export const GAP_TABLE_ROWS = 25;
 const DEP_MIN_CELLS = 5;
 const DEP_MAX_RATE = 0.30;
 
