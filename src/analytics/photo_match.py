@@ -153,13 +153,7 @@ MAX_IDS_PER_QUERY = 20_000
 
 
 def load_photo_hashes(session, olx_ids=None) -> dict[str, list[str]]:
-    """``{olx_id: [phash, ...]}`` for hashed photos, gallery order preserved.
-
-    Asked about a set of listings, the lookup runs in batches: a driver binds
-    at most 65535 parameters per statement, and the Portuguese corpus passed
-    that in December 2026, which stopped the re-listing search outright. Each
-    id lands in exactly one batch, so a gallery is never read twice.
-    """
+    """``{olx_id: [phash, ...]}`` for hashed photos, gallery order preserved."""
     from src.models.photo import ListingPhoto
 
     def rows(ids=None):

@@ -175,9 +175,6 @@ class TestSaveListingPhotos:
         assert save_listing_photos(db_session, "abc", None) == 0
 
     def test_load_photo_hashes_asked_about_more_ids_than_a_statement_binds(self, db_session):
-        """Декабрь 2026: поиск перевыставленных падал на лимите в 65535
-        параметров, а прогон оставался зеленым, потому что провал уходил в
-        warning."""
         save_listing_photos(db_session, "abc", [("p1-PT", None)])
         db_session.flush()
         row = db_session.query(ListingPhoto).filter_by(photo_id="p1-PT").one()
