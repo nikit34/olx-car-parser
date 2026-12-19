@@ -53,6 +53,7 @@ import argparse
 import json
 import logging
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -253,6 +254,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Cap the number of sellers processed (smoke-test mode).",
     )
     parser.add_argument(
+        "--max-seconds", type=float, default=None,
+        help="Stop starting new fetches after N seconds, so a slow OLX day "
+             "ends the run cleanly instead of hitting the step timeout.",
+    )
+    parser.add_argument(
         "--dry-run", action="store_true",
         help="Fetch + parse but skip DB writes. Useful for selector audits.",
     )
@@ -283,7 +289,16 @@ def main(argv: list[str] | None = None) -> int:
         try:
             counts = {"ok": 0, "skip": 0, "fetch_err": 0, "write_err": 0}
             total_linked = 0
+            deadline = (time.monotonic() + args.max_seconds
+                        if args.max_seconds else None)
             for i, url in enumerate(targets, start=1):
+                if deadline is not None and time.monotonic() >= deadline:
+                    logger.info(
+                        "Time budget of %.0fs reached after %d of %d sellers, "
+                        "the rest go to the next run",
+                        args.max_seconds, i - 1, len(targets),
+                    )
+                    break
                 status, linked = _process_one(conn, scraper, url, args.dry_run)
                 counts[status] += 1
                 total_linked += linked

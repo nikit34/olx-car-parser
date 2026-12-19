@@ -293,3 +293,28 @@ class TestProcessOne:
         status, linked = _process_one(db, scraper, url, dry_run=False)
         assert status == "fetch_err"
         assert linked == 0
+
+
+class TestTimeBudget:
+    def _run(self, monkeypatch, argv, clock):
+        import scripts.backfill_sellers as mod
+        urls = [f"https://www.olx.pt/ads/user/u{i}/" for i in range(10)]
+        seen = []
+        monkeypatch.setattr(mod, "_open_db", lambda: MagicMock())
+        monkeypatch.setattr(mod, "_select_targets", lambda conn, ttl, limit: urls)
+        monkeypatch.setattr(mod, "OlxScraper", lambda config: MagicMock())
+        monkeypatch.setattr(mod, "_process_one",
+                            lambda conn, scraper, url, dry: seen.append(url) or ("ok", 0))
+        ticks = iter(clock)
+        monkeypatch.setattr(mod.time, "monotonic", lambda: next(ticks))
+        assert mod.main(argv) == 0
+        return seen, urls
+
+    def test_stops_starting_fetches_once_the_budget_is_spent(self, monkeypatch):
+        clock = [0.0] + [10.0 * i for i in range(1, 20)]
+        seen, urls = self._run(monkeypatch, ["--max-seconds", "35"], clock)
+        assert seen == urls[:3]
+
+    def test_without_a_budget_processes_every_target(self, monkeypatch):
+        seen, urls = self._run(monkeypatch, [], [])
+        assert seen == urls

@@ -341,7 +341,7 @@ jobs:
         timeout-minutes: 15
         continue-on-error: true
         run: |
-          .venv/bin/python -m scripts.backfill_sellers --ttl-days 30 --limit 900 --progress-every 100
+          .venv/bin/python -m scripts.backfill_sellers --ttl-days 30 --limit 900 --max-seconds 780 --progress-every 100
 
       - name: Verify photos with damage classifier
         # Runs the v2 ResNet50 classifier on listings' photos and stores
