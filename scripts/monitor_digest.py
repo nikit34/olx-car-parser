@@ -442,6 +442,7 @@ COVERAGE_PANEL = (
 )
 
 BLOCKING_STATES = ("BLOCKED_BY_META_TAG", "BLOCKED_BY_HTTP_HEADER")
+SITE_ORIGIN = "https://carsbuyer.org"
 
 
 def gsc_inspect(post, headers, url):
@@ -454,6 +455,13 @@ def gsc_inspect(post, headers, url):
         return None, f"HTTP {status}, в ответе нет indexStatusResult"
 
 
+def panel_where(items):
+    by_zone = {}
+    for zone, url in items:
+        by_zone.setdefault(zone, []).append(url[len(SITE_ORIGIN):] or "/")
+    return "; ".join(f"{zone} {', '.join(paths)}" for zone, paths in sorted(by_zone.items()))
+
+
 def coverage_summary(post, headers, panel=COVERAGE_PANEL):
     seen, blocked, failed = {}, 0, []
     for zone, url in panel:
@@ -462,7 +470,7 @@ def coverage_summary(post, headers, panel=COVERAGE_PANEL):
             failed.append(f"{url} — {why}")
             continue
         state = res.get("coverageState") or "Google не назвал причину"
-        seen[(zone, state)] = seen.get((zone, state), 0) + 1
+        seen.setdefault(state, []).append((zone, url))
         if res.get("indexingState") in BLOCKING_STATES:
             blocked += 1
     if not seen:
@@ -470,8 +478,8 @@ def coverage_summary(post, headers, panel=COVERAGE_PANEL):
         return (["Покрытие панели: не проверился ни один адрес"],
                 [f"Проверка покрытия молчит по всей панели — {why}"])
     lines = [f"Покрытие панели ({len(panel)} адресов), закрыто тегом {blocked}:"]
-    for (zone, state), n in sorted(seen.items(), key=lambda kv: (-kv[1], kv[0])):
-        lines.append(f"• {zone}: {state} — {n}")
+    for state, items in sorted(seen.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        lines.append(f"• {state} ({len(items)}) — {panel_where(items)}")
     warns = []
     if failed:
         lines.append(f"• не проверились: {len(failed)}")

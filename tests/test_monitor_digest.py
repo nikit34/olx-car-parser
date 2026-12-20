@@ -422,23 +422,38 @@ def _panel_post(by_url):
 
 
 def test_coverage_panel_counts_states_and_pages_closed_by_the_tag():
-    panel = (("ядро", "https://a/core"), ("закрыто", "https://a/hidden"))
+    panel = (("ядро", md.SITE_ORIGIN + "/core"), ("закрыто", md.SITE_ORIGIN + "/hidden"))
     post = _panel_post({
-        "https://a/core": {"coverageState": "Submitted and indexed",
-                           "indexingState": "INDEXING_ALLOWED"},
-        "https://a/hidden": {"coverageState": "Excluded by 'noindex' tag",
-                             "indexingState": "BLOCKED_BY_META_TAG"},
+        md.SITE_ORIGIN + "/core": {"coverageState": "Submitted and indexed",
+                                   "indexingState": "INDEXING_ALLOWED"},
+        md.SITE_ORIGIN + "/hidden": {"coverageState": "Excluded by 'noindex' tag",
+                                     "indexingState": "BLOCKED_BY_META_TAG"},
     })
     lines, warns = md.coverage_summary(post, {}, panel)
     assert warns == []
     assert "закрыто тегом 1" in lines[0], lines[0]
     body = "\n".join(lines[1:])
-    assert "ядро: Submitted and indexed — 1" in body
-    assert "закрыто: Excluded by 'noindex' tag — 1" in body
+    assert "Submitted and indexed (1) — ядро /core" in body, body
+    assert "Excluded by 'noindex' tag (1) — закрыто /hidden" in body, body
+
+
+def test_coverage_panel_names_every_address_it_checked():
+    panel = (("ядро", md.SITE_ORIGIN + "/a"), ("ядро", md.SITE_ORIGIN + "/b"),
+             ("закрыто", md.SITE_ORIGIN + "/c"))
+    same = {"coverageState": "Crawled - currently not indexed",
+            "indexingState": "INDEXING_ALLOWED"}
+    lines, warns = md.coverage_summary(
+        _panel_post({url: same for _, url in panel}), {}, panel)
+    assert warns == []
+    body = "\n".join(lines)
+    for _, url in panel:
+        assert url[len(md.SITE_ORIGIN):] in body, f"{url} не назван в строке покрытия"
+    assert "ядро /a, /b" in body and "закрыто /c" in body, body
+    assert md.SITE_ORIGIN not in body, "в строке повторяется домен, она станет нечитаемой"
 
 
 def test_coverage_panel_that_answers_for_nobody_warns_instead_of_reporting_zero():
-    panel = (("ядро", "https://a/core"), ("закрыто", "https://a/hidden"))
+    panel = (("ядро", md.SITE_ORIGIN + "/core"), ("закрыто", md.SITE_ORIGIN + "/hidden"))
     lines, warns = md.coverage_summary(_panel_post({}), {}, panel)
     assert warns, "вся панель молчит, а предупреждения нет"
     assert "не проверился ни один адрес" in lines[0]
@@ -447,9 +462,9 @@ def test_coverage_panel_that_answers_for_nobody_warns_instead_of_reporting_zero(
 
 
 def test_coverage_panel_says_when_only_part_of_it_answered():
-    panel = (("ядро", "https://a/core"), ("закрыто", "https://a/hidden"))
-    post = _panel_post({"https://a/core": {"coverageState": "Submitted and indexed",
-                                           "indexingState": "INDEXING_ALLOWED"}})
+    panel = (("ядро", md.SITE_ORIGIN + "/core"), ("закрыто", md.SITE_ORIGIN + "/hidden"))
+    post = _panel_post({md.SITE_ORIGIN + "/core": {"coverageState": "Submitted and indexed",
+                                                   "indexingState": "INDEXING_ALLOWED"}})
     lines, warns = md.coverage_summary(post, {}, panel)
     assert warns, "половина панели не ответила, а предупреждения нет"
     assert any("не проверились: 1" in line for line in lines)
