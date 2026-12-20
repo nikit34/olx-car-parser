@@ -22,6 +22,7 @@ from scripts.backfill_sellers import (
     _link_listings,
     _process_one,
     _select_targets,
+    _unlink_mismatched,
     _upsert_seller,
 )
 from src.parser.seller_profile import SellerProfile
@@ -302,6 +303,7 @@ class TestTimeBudget:
         seen = []
         monkeypatch.setattr(mod, "_open_db", lambda: MagicMock())
         monkeypatch.setattr(mod, "_select_targets", lambda conn, ttl, limit: urls)
+        monkeypatch.setattr(mod, "_unlink_mismatched", lambda conn: 0)
         monkeypatch.setattr(mod, "OlxScraper", lambda config: MagicMock())
         monkeypatch.setattr(mod, "_process_one",
                             lambda conn, scraper, url, dry: seen.append(url) or ("ok", 0))
@@ -318,3 +320,42 @@ class TestTimeBudget:
     def test_without_a_budget_processes_every_target(self, monkeypatch):
         seen, urls = self._run(monkeypatch, [], [])
         assert seen == urls
+
+
+class TestQueueOrder:
+    def test_first_pass_for_active_listings_comes_before_refreshes(self, db):
+        stale = (datetime.now(timezone.utc).replace(tzinfo=None)
+                 - timedelta(days=30))
+        db.execute(
+            sa_text("INSERT INTO sellers (uuid, profile_url, profile_fetched_at) "
+                    "VALUES ('u-old', 'https://www.olx.pt/ads/user/old/', :t)"),
+            {"t": stale},
+        )
+        _insert_listing(db, "L1", "https://www.olx.pt/ads/user/old/", seller_uuid="u-old")
+        _insert_listing(db, "L2", "https://www.olx.pt/ads/user/dead/")
+        _insert_listing(db, "L3", "https://www.olx.pt/ads/user/new/")
+        db.execute(sa_text("UPDATE listings SET is_active = (olx_id <> 'L2')"))
+        assert _select_targets(db, ttl_days=14, limit=None) == [
+            "https://www.olx.pt/ads/user/new/",
+            "https://www.olx.pt/ads/user/old/",
+            "https://www.olx.pt/ads/user/dead/",
+        ]
+
+
+class TestUnlinkMismatched:
+    def test_unlinks_listing_linked_to_another_users_profile(self, db):
+        _insert_seller(db, "other")
+        _insert_listing(db, "L1", "https://www.olx.pt/ads/user/mine/", seller_uuid="other")
+        assert _unlink_mismatched(db) == 1
+        row = db.execute(sa_text("SELECT seller_uuid FROM listings WHERE olx_id='L1'")).scalar()
+        assert row is None
+        assert _select_targets(db, ttl_days=14, limit=None) == [
+            "https://www.olx.pt/ads/user/mine/"]
+
+    def test_keeps_matching_and_shop_links(self, db):
+        _insert_seller(db, "mine")
+        _insert_listing(db, "L1", "https://www.olx.pt/ads/user/mine/", seller_uuid="mine")
+        db.execute(sa_text("INSERT INTO sellers (uuid, profile_url) "
+                           "VALUES ('shop', 'https://autodealer.olx.pt/')"))
+        _insert_listing(db, "L2", "https://www.olx.pt/ads/user/xyz/", seller_uuid="shop")
+        assert _unlink_mismatched(db) == 0

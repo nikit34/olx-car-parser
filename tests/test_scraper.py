@@ -434,6 +434,20 @@ class TestOlxApiOfferParsing:
         assert raw.seller_profile_url == "https://www.olx.pt/ads/user/kUXZP/"
         assert raw.seller_display_name == "Ivan"
 
+    @pytest.mark.parametrize("user_id, short_id", [
+        (63029604, "4gsSv"),
+        (8226606, "yv7c"),
+        (450083508, "uswhq"),
+        (1220094, "57oV"),
+        (28468954, "1Ws4G"),
+        (10373277, "HvyW"),
+        (60043243, "43WZp"),
+        (450104612, "usALO"),
+    ])
+    def test_short_id_matches_the_link_olx_shows(self, user_id, short_id):
+        raw = _offer_to_raw(_olx_offer(user={"id": user_id}))
+        assert raw.seller_short_id == short_id
+
     def test_seller_displayed_as_follows_the_ad_business_flag(self):
         private = _offer_to_raw(_olx_offer(user={"id": 26765805}))
         business = _offer_to_raw(_olx_offer(business=True, user={"id": 26765805}))

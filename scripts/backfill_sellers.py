@@ -103,9 +103,9 @@ def _select_targets(
     De-dup at the SQL layer so a 256-ad dealer turns into one fetch,
     not 256.
 
-    Ordered by urgency, not alphabetically: first-pass URLs (no seller
-    row yet, so ``profile_fetched_at`` is NULL, coalesced to '') sort
-    first, then the stalest refreshes oldest-first. Paired with
+    Ordered by urgency, not alphabetically: first-pass URLs with an
+    active listing sort first, then the stalest refreshes oldest-first,
+    then first-pass URLs whose listings are all gone. Paired with
     ``--limit`` this makes a capped run spend its budget on the URLs that
     need it most, and the resumable selector drains the remainder on
     later crons instead of starving the same tail every time.
@@ -122,7 +122,13 @@ def _select_targets(
             OR s.profile_fetched_at < :cutoff
           )
         GROUP BY l.seller_profile_url
-        ORDER BY MIN(s.profile_fetched_at) ASC NULLS FIRST
+        ORDER BY
+          CASE
+            WHEN MIN(s.profile_fetched_at) IS NOT NULL THEN 1
+            WHEN BOOL_OR(COALESCE(l.is_active, FALSE)) THEN 0
+            ELSE 2
+          END,
+          MIN(s.profile_fetched_at) ASC
     """
     if limit is not None:
         sql += f" LIMIT {int(limit)}"
@@ -209,6 +215,18 @@ def _link_listings(conn, profile_url: str, uuid: str) -> int:
     return result.rowcount or 0
 
 
+def _unlink_mismatched(conn) -> int:
+    result = conn.execute(sa_text(
+        "UPDATE listings l SET seller_uuid = NULL "
+        "FROM sellers s "
+        "WHERE s.uuid = l.seller_uuid "
+        "AND l.seller_profile_url LIKE 'https://www.olx.pt/ads/user/%' "
+        "AND s.profile_url LIKE 'https://www.olx.pt/ads/user/%' "
+        "AND l.seller_profile_url <> s.profile_url"
+    ))
+    return result.rowcount or 0
+
+
 def _process_one(
     conn,
     scraper: OlxScraper,
@@ -279,6 +297,11 @@ def main(argv: list[str] | None = None) -> int:
 
     conn = _open_db()
     try:
+        if not args.dry_run:
+            unlinked = _unlink_mismatched(conn)
+            if unlinked:
+                logger.info("Unlinked %d listings whose seller profile URL "
+                            "no longer matches the linked seller", unlinked)
         targets = _select_targets(conn, args.ttl_days, args.limit)
         if not targets:
             logger.info("Nothing to backfill — no listings need a seller fetch.")

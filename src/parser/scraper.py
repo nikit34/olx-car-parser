@@ -10,7 +10,6 @@ import logging
 import os
 import random
 import re
-import string
 import threading
 import time
 import urllib.parse
@@ -1264,7 +1263,7 @@ def _parse_iso_dt(value: str | None):
     return dt
 
 
-_BASE62 = string.digits + string.ascii_lowercase + string.ascii_uppercase
+_OLX_ID_ALPHABET = "0123456789abcdefghijklmnopqrstuwvxyzABCDEFGHIJKLMNOPQRSTUWVXYZ"
 
 
 def _olx_short_id(user_id) -> str | None:
@@ -1277,7 +1276,7 @@ def _olx_short_id(user_id) -> str | None:
     out = ""
     while n:
         n, r = divmod(n, 62)
-        out = _BASE62[r] + out
+        out = _OLX_ID_ALPHABET[r] + out
     return out
 
 
