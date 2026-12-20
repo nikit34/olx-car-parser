@@ -1129,3 +1129,32 @@ class TestExpiryNeedsEvidence:
         result = crawl.CountryResult(code="DE", source="as24_de", expired=8915,
                                      window_days=66)
         assert "8915 expired at 66d" in crawl.summary(result)
+
+
+class TestTheLogShowsTheEmptyCellMemory:
+    def test_it_counts_what_is_remembered_and_ages_the_oldest(self, tmp_path):
+        state = _state(tmp_path)
+        now = crawl._utcnow()
+        empty = state.country("DE")["empty_cells"]
+        empty["volkswagen/golf/2018"] = crawl._iso(now)
+        empty["volkswagen/golf/2017"] = crawl._iso(now - timedelta(days=9))
+        empty["opel/corsa/2016"] = crawl._iso(now - timedelta(days=3))
+        assert crawl.remembered_empties(state, "DE", now=now) == (3, 9)
+
+    def test_an_empty_state_is_zero_rather_than_a_crash(self, tmp_path):
+        state = _state(tmp_path)
+        assert crawl.remembered_empties(state, "DE", now=crawl._utcnow()) == (0, 0)
+
+    def test_an_unreadable_stamp_is_still_counted(self, tmp_path):
+        state = _state(tmp_path)
+        now = crawl._utcnow()
+        state.country("DE")["empty_cells"]["volkswagen/golf/2018"] = "не дата"
+        count, oldest = crawl.remembered_empties(state, "DE", now=now)
+        assert count == 1, "ячейка с нечитаемой отметкой пропала из счета"
+        assert oldest == 0
+
+    def test_the_summary_line_carries_the_number(self):
+        result = crawl.CountryResult(code="DE", source="as24_de",
+                                     empty_remembered=3421, empty_oldest_days=13)
+        line = crawl.summary(result)
+        assert "3421 empty cells remembered (oldest 13d)" in line, line

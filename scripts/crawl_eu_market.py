@@ -295,6 +295,8 @@ class CountryResult:
     cells_read: int = 0
     cells_empty: int = 0
     cells_failed: int = 0
+    empty_remembered: int = 0
+    empty_oldest_days: int = 0
     inventory_requests: int = 0
     inserted: int = 0
     updated: int = 0
@@ -637,6 +639,21 @@ def cell_seen(session, state: CrawlState, code: str, source: str,
     return seen
 
 
+def remembered_empties(state: CrawlState, code: str, *,
+                       now: datetime) -> tuple[int, int]:
+    """How many empty cells the state remembers, and the age of the oldest in days.
+
+    The number is what makes the memory visible from the log alone. A harvest
+    that is not recording empties keeps it near zero, and one whose queue never
+    comes back round lets the oldest age past ``cell_max_age_days`` instead of
+    settling under it.
+    """
+    with state.lock:
+        stamps = list(state.country(code).get("empty_cells", {}).values())
+    ages = [(now - at).days for at in (_parse_iso(s) for s in stamps) if at is not None]
+    return len(stamps), max(ages) if ages else 0
+
+
 def cell_last_seen(session, source: str) -> dict[tuple, datetime]:
     """{(brand, model, year): MAX(last_seen_at)} for one source."""
     from sqlalchemy import func
@@ -843,6 +860,8 @@ def crawl_country(cty: Country, cfg: MarketConfig, state: CrawlState, client, se
         result.cells_pending = len(cells)
         harvest(client, cfg, cells, state, cty, session, pages_per_cell=pages,
                 result=result, adverts=adverts, ceiling=ceiling, now=now, log=log)
+        result.empty_remembered, result.empty_oldest_days = remembered_empties(
+            state, cty.code, now=now)
     except AutoScoutBlocked as exc:
         result.blocked = True
         log(f"[{cty.source}] stopped: {exc} — the site asked us to back off", flush=True)
@@ -872,6 +891,8 @@ def summary(result: CountryResult) -> str:
             f"requests, {result.models_kept} kept, "
             f"{result.cells_read}/{result.cells_pending} cells read "
             f"({result.cells_empty} with nothing, {result.cells_failed} failed), "
+            f"{result.empty_remembered} empty cells remembered "
+            f"(oldest {result.empty_oldest_days}d), "
             f"{result.feed_found} feed deals found again ({result.feed_missed} not, "
             f"{result.feed_retired} retired), "
             f"{result.inserted} new listings, {result.updated} refreshed, "
