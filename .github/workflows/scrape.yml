@@ -76,6 +76,18 @@ jobs:
     outputs:
       proceed: ${{ steps.check.outputs.proceed }}
     steps:
+      - name: Stop when the host no longer closes its connections
+        env:
+          MAX_TIME_WAIT: "10000"
+        run: |
+          conns=$(netstat -an -p tcp)
+          stuck=$(printf '%s\n' "$conns" | grep -c TIME_WAIT || true)
+          echo "connections in TIME_WAIT: $stuck"
+          if [ "$stuck" -ge "$MAX_TIME_WAIT" ]; then
+            echo "::error::$stuck connections are stuck in TIME_WAIT: macOS stops its TCP timers after 49.7 days without a restart, and database reads hang from then on. Restart the scrape host."
+            exit 1
+          fi
+
       - id: check
         env:
           IS_DEEP: ${{ github.event.schedule == '37 4 * * *' || inputs.deep == 'true' }}
@@ -773,3 +785,47 @@ jobs:
         run: |
           echo "::error::the database backup check failed at the start of this run, see that step"
           exit 1
+
+  restart-host:
+    needs: [gate, scrape]
+    if: ${{ always() }}
+    runs-on: [self-hosted, olx-scraper]
+    timeout-minutes: 5
+    env:
+      RESTART_AFTER_DAYS: "28"
+      ALARM_AFTER_DAYS: "45"
+      NIGHT_ENDS_AT: "5"
+      RUNNER_AGENT: actions.runner.nikit34-olx-car-parser.olx-scraper-mac
+    steps:
+      - name: Restart the host at night once it has been up for four weeks
+        run: |
+          booted=$(sysctl -n kern.boottime | sed -E 's/^[^0-9]*([0-9]+).*/\1/')
+          days=$(( ( $(date +%s) - booted ) / 86400 ))
+          hour=$(date +%H)
+          echo "host up for $days days, local hour $hour"
+
+          if [ "$days" -ge "$RESTART_AFTER_DAYS" ] && [ "$hour" -lt "$NIGHT_ENDS_AT" ]; then
+            if ! fdesetup status | grep -q "FileVault is Off" \
+              || ! defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser >/dev/null; then
+              echo "::error::the host is due for a restart but would stop at the login screen: automatic login is off or FileVault is on"
+              exit 1
+            fi
+            sudo -n /sbin/shutdown -r +2
+            RUNNER_TRACKING_ID="" nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' bash -c '
+              agent="gui/$(id -u)/$RUNNER_AGENT"
+              for _ in $(seq 1 120); do
+                pgrep -x Runner.Worker >/dev/null || break
+                sleep 0.5
+              done
+              launchctl bootout "$agent"
+              sleep 900
+              launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$RUNNER_AGENT.plist"
+            ' >/dev/null 2>&1 &
+            echo "::notice::the host restarts in two minutes, after $days days"
+            exit 0
+          fi
+
+          if [ "$days" -ge "$ALARM_AFTER_DAYS" ]; then
+            echo "::error::the host has been up for $days days and the nightly restart has not happened. After 49.7 days macOS stops its TCP timers and every scrape hangs. Restart it by hand."
+            exit 1
+          fi
