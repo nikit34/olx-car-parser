@@ -1,0 +1,1288 @@
+{
+  "taken_at": "2026-12-24",
+  "locale": "pt",
+  "source": "https://carsbuyer.org/pt/precos",
+  "summary": {
+    "models": 254,
+    "listings": 16059,
+    "p25": 23,
+    "median": 36,
+    "p75": 66,
+    "deepest": "volkswagen-golf",
+    "deepest_n": 497,
+    "at_least_60": 69,
+    "at_least_150": 26
+  },
+  "models": [
+    {
+      "slug": "volkswagen-golf",
+      "label": "Golf",
+      "n": 497
+    },
+    {
+      "slug": "bmw-320",
+      "label": "320",
+      "n": 392
+    },
+    {
+      "slug": "renault-clio",
+      "label": "Clio",
+      "n": 381
+    },
+    {
+      "slug": "seat-ibiza",
+      "label": "Ibiza",
+      "n": 332
+    },
+    {
+      "slug": "opel-corsa",
+      "label": "Corsa",
+      "n": 297
+    },
+    {
+      "slug": "volkswagen-polo",
+      "label": "Polo",
+      "n": 297
+    },
+    {
+      "slug": "renault-megane",
+      "label": "Mégane",
+      "n": 273
+    },
+    {
+      "slug": "opel-astra",
+      "label": "Astra",
+      "n": 255
+    },
+    {
+      "slug": "bmw-116",
+      "label": "116",
+      "n": 231
+    },
+    {
+      "slug": "ford-fiesta",
+      "label": "Fiesta",
+      "n": 224
+    },
+    {
+      "slug": "peugeot-208",
+      "label": "208",
+      "n": 224
+    },
+    {
+      "slug": "smart-fortwo-coupe",
+      "label": "ForTwo Coupé",
+      "n": 223
+    },
+    {
+      "slug": "ford-focus",
+      "label": "Focus",
+      "n": 222
+    },
+    {
+      "slug": "audi-a4-avant",
+      "label": "A4 Avant",
+      "n": 191
+    },
+    {
+      "slug": "honda-civic",
+      "label": "Civic",
+      "n": 190
+    },
+    {
+      "slug": "citroen-c3",
+      "label": "C3",
+      "n": 188
+    },
+    {
+      "slug": "fiat-punto",
+      "label": "Punto",
+      "n": 186
+    },
+    {
+      "slug": "peugeot-308-sw",
+      "label": "308 SW",
+      "n": 181
+    },
+    {
+      "slug": "bmw-520",
+      "label": "520",
+      "n": 180
+    },
+    {
+      "slug": "mercedes-benz-c-220",
+      "label": "C 220",
+      "n": 179
+    },
+    {
+      "slug": "mercedes-benz-220",
+      "label": "220",
+      "n": 162
+    },
+    {
+      "slug": "peugeot-2008",
+      "label": "2008",
+      "n": 159
+    },
+    {
+      "slug": "renault-megane-sport-tourer",
+      "label": "Mégane Sport Tourer",
+      "n": 159
+    },
+    {
+      "slug": "bmw-318",
+      "label": "318",
+      "n": 158
+    },
+    {
+      "slug": "audi-a3",
+      "label": "A3",
+      "n": 154
+    },
+    {
+      "slug": "seat-leon",
+      "label": "Leon",
+      "n": 151
+    },
+    {
+      "slug": "fiat-500",
+      "label": "500",
+      "n": 149
+    },
+    {
+      "slug": "audi-a4",
+      "label": "A4",
+      "n": 141
+    },
+    {
+      "slug": "volkswagen-passat",
+      "label": "Passat",
+      "n": 140
+    },
+    {
+      "slug": "bmw-118",
+      "label": "118",
+      "n": 138
+    },
+    {
+      "slug": "ford-focus-sw",
+      "label": "Focus SW",
+      "n": 137
+    },
+    {
+      "slug": "peugeot-206",
+      "label": "206",
+      "n": 136
+    },
+    {
+      "slug": "volkswagen-passat-variant",
+      "label": "Passat Variant",
+      "n": 135
+    },
+    {
+      "slug": "citroen-c4",
+      "label": "C4",
+      "n": 128
+    },
+    {
+      "slug": "mini-3-portas",
+      "label": "3 Portas",
+      "n": 128
+    },
+    {
+      "slug": "audi-a3-sportback",
+      "label": "A3 Sportback",
+      "n": 127
+    },
+    {
+      "slug": "nissan-qashqai",
+      "label": "Qashqai",
+      "n": 125
+    },
+    {
+      "slug": "volkswagen-golf-variant",
+      "label": "Golf Variant",
+      "n": 124
+    },
+    {
+      "slug": "peugeot-3008",
+      "label": "3008",
+      "n": 119
+    },
+    {
+      "slug": "peugeot-308",
+      "label": "308",
+      "n": 119
+    },
+    {
+      "slug": "mini-cooper",
+      "label": "Cooper",
+      "n": 115
+    },
+    {
+      "slug": "renault-megane-break",
+      "label": "Mégane Break",
+      "n": 110
+    },
+    {
+      "slug": "mercedes-benz-c-200",
+      "label": "C 200",
+      "n": 103
+    },
+    {
+      "slug": "mercedes-benz-e-220",
+      "label": "E 220",
+      "n": 102
+    },
+    {
+      "slug": "bmw-120",
+      "label": "120",
+      "n": 99
+    },
+    {
+      "slug": "toyota-yaris",
+      "label": "Yaris",
+      "n": 99
+    },
+    {
+      "slug": "volvo-v40",
+      "label": "V40",
+      "n": 99
+    },
+    {
+      "slug": "opel-astra-caravan",
+      "label": "Astra Caravan",
+      "n": 95
+    },
+    {
+      "slug": "mercedes-benz-a-180",
+      "label": "A 180",
+      "n": 90
+    },
+    {
+      "slug": "peugeot-207",
+      "label": "207",
+      "n": 89
+    },
+    {
+      "slug": "peugeot-508-sw",
+      "label": "508 SW",
+      "n": 89
+    },
+    {
+      "slug": "opel-astra-sports-tourer",
+      "label": "Astra Sports Tourer",
+      "n": 80
+    },
+    {
+      "slug": "bmw-525",
+      "label": "525",
+      "n": 77
+    },
+    {
+      "slug": "citroen-c1",
+      "label": "C1",
+      "n": 77
+    },
+    {
+      "slug": "toyota-corolla",
+      "label": "Corolla",
+      "n": 77
+    },
+    {
+      "slug": "tesla-model-3",
+      "label": "Model 3",
+      "n": 73
+    },
+    {
+      "slug": "ford-s-max",
+      "label": "S-Max",
+      "n": 72
+    },
+    {
+      "slug": "renault-grand-scenic",
+      "label": "Grand Scénic",
+      "n": 70
+    },
+    {
+      "slug": "mini-countryman",
+      "label": "Countryman",
+      "n": 68
+    },
+    {
+      "slug": "renault-scenic",
+      "label": "Scénic",
+      "n": 68
+    },
+    {
+      "slug": "bmw-530",
+      "label": "530",
+      "n": 67
+    },
+    {
+      "slug": "mini-clubman",
+      "label": "Clubman",
+      "n": 67
+    },
+    {
+      "slug": "renault-captur",
+      "label": "Captur",
+      "n": 67
+    },
+    {
+      "slug": "bmw-x1",
+      "label": "X1",
+      "n": 66
+    },
+    {
+      "slug": "mercedes-benz-e-300",
+      "label": "E 300",
+      "n": 66
+    },
+    {
+      "slug": "bmw-330",
+      "label": "330",
+      "n": 63
+    },
+    {
+      "slug": "citroen-c4-grand-picasso",
+      "label": "C4 Grand Picasso",
+      "n": 63
+    },
+    {
+      "slug": "peugeot-5008",
+      "label": "5008",
+      "n": 63
+    },
+    {
+      "slug": "nissan-juke",
+      "label": "Juke",
+      "n": 62
+    },
+    {
+      "slug": "alfa-romeo-mito",
+      "label": "Mito",
+      "n": 59
+    },
+    {
+      "slug": "mercedes-benz-180",
+      "label": "180",
+      "n": 59
+    },
+    {
+      "slug": "volvo-v60",
+      "label": "V60",
+      "n": 59
+    },
+    {
+      "slug": "audi-a6-avant",
+      "label": "A6 Avant",
+      "n": 57
+    },
+    {
+      "slug": "citroen-c4-cactus",
+      "label": "C4 Cactus",
+      "n": 56
+    },
+    {
+      "slug": "renault-twingo",
+      "label": "Twingo",
+      "n": 55
+    },
+    {
+      "slug": "volvo-v50",
+      "label": "V50",
+      "n": 55
+    },
+    {
+      "slug": "renault-megane-coupe",
+      "label": "Mégane Coupe",
+      "n": 54
+    },
+    {
+      "slug": "bmw-x5",
+      "label": "X5",
+      "n": 53
+    },
+    {
+      "slug": "renault-laguna",
+      "label": "Laguna",
+      "n": 53
+    },
+    {
+      "slug": "smart-forfour",
+      "label": "ForFour",
+      "n": 53
+    },
+    {
+      "slug": "dacia-sandero",
+      "label": "Sandero",
+      "n": 52
+    },
+    {
+      "slug": "renault-clio-sport-tourer",
+      "label": "Clio Sport Tourer",
+      "n": 51
+    },
+    {
+      "slug": "volvo-xc-60",
+      "label": "XC 60",
+      "n": 51
+    },
+    {
+      "slug": "fiat-grande-punto",
+      "label": "Grande Punto",
+      "n": 50
+    },
+    {
+      "slug": "fiat-panda",
+      "label": "Panda",
+      "n": 50
+    },
+    {
+      "slug": "mini-cabrio",
+      "label": "Cabrio",
+      "n": 50
+    },
+    {
+      "slug": "peugeot-307",
+      "label": "307",
+      "n": 50
+    },
+    {
+      "slug": "renault-zoe",
+      "label": "Zoe",
+      "n": 50
+    },
+    {
+      "slug": "nissan-micra",
+      "label": "Micra",
+      "n": 49
+    },
+    {
+      "slug": "mazda-6",
+      "label": "6",
+      "n": 48
+    },
+    {
+      "slug": "audi-a6",
+      "label": "A6",
+      "n": 46
+    },
+    {
+      "slug": "opel-zafira",
+      "label": "Zafira",
+      "n": 46
+    },
+    {
+      "slug": "mercedes-benz-c-300",
+      "label": "C 300",
+      "n": 45
+    },
+    {
+      "slug": "porsche-911",
+      "label": "911",
+      "n": 45
+    },
+    {
+      "slug": "seat-leon-st",
+      "label": "Leon ST",
+      "n": 45
+    },
+    {
+      "slug": "bmw-x3",
+      "label": "X3",
+      "n": 44
+    },
+    {
+      "slug": "citroen-saxo",
+      "label": "Saxo",
+      "n": 44
+    },
+    {
+      "slug": "dacia-duster",
+      "label": "Duster",
+      "n": 44
+    },
+    {
+      "slug": "mercedes-benz-e-250",
+      "label": "E 250",
+      "n": 44
+    },
+    {
+      "slug": "peugeot-307-sw",
+      "label": "307 SW",
+      "n": 44
+    },
+    {
+      "slug": "fiat-500c",
+      "label": "500C",
+      "n": 43
+    },
+    {
+      "slug": "mercedes-benz-c-250",
+      "label": "C 250",
+      "n": 43
+    },
+    {
+      "slug": "volkswagen-tiguan",
+      "label": "Tiguan",
+      "n": 42
+    },
+    {
+      "slug": "opel-astra-gtc",
+      "label": "Astra GTC",
+      "n": 41
+    },
+    {
+      "slug": "porsche-cayenne",
+      "label": "Cayenne",
+      "n": 41
+    },
+    {
+      "slug": "alfa-romeo-giulietta",
+      "label": "Giulietta",
+      "n": 39
+    },
+    {
+      "slug": "audi-a1",
+      "label": "A1",
+      "n": 39
+    },
+    {
+      "slug": "bmw-316",
+      "label": "316",
+      "n": 39
+    },
+    {
+      "slug": "chevrolet-aveo",
+      "label": "Aveo",
+      "n": 39
+    },
+    {
+      "slug": "ford-c-max",
+      "label": "C-Max",
+      "n": 39
+    },
+    {
+      "slug": "mercedes-benz-cla-180",
+      "label": "CLA 180",
+      "n": 39
+    },
+    {
+      "slug": "skoda-fabia",
+      "label": "Fabia",
+      "n": 39
+    },
+    {
+      "slug": "land-rover-discovery",
+      "label": "Discovery",
+      "n": 38
+    },
+    {
+      "slug": "mercedes-benz-190",
+      "label": "190",
+      "n": 38
+    },
+    {
+      "slug": "mini-5-portas",
+      "label": "5 Portas",
+      "n": 38
+    },
+    {
+      "slug": "land-rover-range-rover-evoque",
+      "label": "Range Rover Evoque",
+      "n": 37
+    },
+    {
+      "slug": "nissan-terrano",
+      "label": "Terrano",
+      "n": 37
+    },
+    {
+      "slug": "opel-insignia-sports-tourer",
+      "label": "Insignia Sports Tourer",
+      "n": 37
+    },
+    {
+      "slug": "peugeot-106",
+      "label": "106",
+      "n": 37
+    },
+    {
+      "slug": "smart-city-coupe",
+      "label": "City Coupé",
+      "n": 37
+    },
+    {
+      "slug": "toyota-auris",
+      "label": "Auris",
+      "n": 37
+    },
+    {
+      "slug": "volkswagen-scirocco",
+      "label": "Scirocco",
+      "n": 37
+    },
+    {
+      "slug": "volkswagen-sharan",
+      "label": "Sharan",
+      "n": 37
+    },
+    {
+      "slug": "bmw-420-gran-coupe",
+      "label": "420 Gran Coupé",
+      "n": 36
+    },
+    {
+      "slug": "fiat-tipo",
+      "label": "Tipo",
+      "n": 36
+    },
+    {
+      "slug": "opel-meriva",
+      "label": "Meriva",
+      "n": 36
+    },
+    {
+      "slug": "seat-altea",
+      "label": "Altea",
+      "n": 36
+    },
+    {
+      "slug": "skoda-fabia-break",
+      "label": "Fabia Break",
+      "n": 36
+    },
+    {
+      "slug": "skoda-octavia-break",
+      "label": "Octavia Break",
+      "n": 36
+    },
+    {
+      "slug": "smart-fortwo-cabrio",
+      "label": "Fortwo Cabrio",
+      "n": 36
+    },
+    {
+      "slug": "toyota-aygo",
+      "label": "Aygo",
+      "n": 36
+    },
+    {
+      "slug": "audi-a5-sportback",
+      "label": "A5 Sportback",
+      "n": 35
+    },
+    {
+      "slug": "jeep-grand-cherokee",
+      "label": "Grand Cherokee",
+      "n": 35
+    },
+    {
+      "slug": "volvo-xc-40",
+      "label": "XC 40",
+      "n": 35
+    },
+    {
+      "slug": "ford-mondeo",
+      "label": "Mondeo",
+      "n": 34
+    },
+    {
+      "slug": "land-rover-range-rover",
+      "label": "Range Rover",
+      "n": 34
+    },
+    {
+      "slug": "mini-one",
+      "label": "One",
+      "n": 34
+    },
+    {
+      "slug": "mitsubishi-colt",
+      "label": "Colt",
+      "n": 34
+    },
+    {
+      "slug": "mitsubishi-l200",
+      "label": "L200",
+      "n": 34
+    },
+    {
+      "slug": "peugeot-508",
+      "label": "508",
+      "n": 34
+    },
+    {
+      "slug": "skoda-octavia",
+      "label": "Octavia",
+      "n": 34
+    },
+    {
+      "slug": "citroen-c5",
+      "label": "C5",
+      "n": 33
+    },
+    {
+      "slug": "kia-sportage",
+      "label": "Sportage",
+      "n": 33
+    },
+    {
+      "slug": "porsche-macan",
+      "label": "Macan",
+      "n": 33
+    },
+    {
+      "slug": "renault-laguna-break",
+      "label": "Laguna Break",
+      "n": 33
+    },
+    {
+      "slug": "audi-e-tron",
+      "label": "e-tron",
+      "n": 32
+    },
+    {
+      "slug": "citroen-c4-picasso",
+      "label": "C4 Picasso",
+      "n": 32
+    },
+    {
+      "slug": "fiat-500x",
+      "label": "500X",
+      "n": 32
+    },
+    {
+      "slug": "mercedes-benz-glc-300",
+      "label": "GLC 300",
+      "n": 32
+    },
+    {
+      "slug": "opel-vectra",
+      "label": "Vectra",
+      "n": 32
+    },
+    {
+      "slug": "porsche-panamera",
+      "label": "Panamera",
+      "n": 32
+    },
+    {
+      "slug": "citroen-ds3",
+      "label": "DS3",
+      "n": 31
+    },
+    {
+      "slug": "citroen-xsara",
+      "label": "Xsara",
+      "n": 31
+    },
+    {
+      "slug": "mercedes-benz-a-160",
+      "label": "A 160",
+      "n": 31
+    },
+    {
+      "slug": "mitsubishi-pajero",
+      "label": "Pajero",
+      "n": 31
+    },
+    {
+      "slug": "mitsubishi-space-star",
+      "label": "Space Star",
+      "n": 31
+    },
+    {
+      "slug": "opel-frontera",
+      "label": "Frontera",
+      "n": 31
+    },
+    {
+      "slug": "fiat-punto-evo",
+      "label": "Punto Evo",
+      "n": 30
+    },
+    {
+      "slug": "kia-ceed",
+      "label": "Ceed",
+      "n": 30
+    },
+    {
+      "slug": "mazda-3",
+      "label": "3",
+      "n": 30
+    },
+    {
+      "slug": "mercedes-benz-a-200",
+      "label": "A 200",
+      "n": 30
+    },
+    {
+      "slug": "seat-alhambra",
+      "label": "Alhambra",
+      "n": 30
+    },
+    {
+      "slug": "suzuki-vitara",
+      "label": "Vitara",
+      "n": 30
+    },
+    {
+      "slug": "honda-accord",
+      "label": "Accord",
+      "n": 29
+    },
+    {
+      "slug": "opel-insignia",
+      "label": "Insignia",
+      "n": 29
+    },
+    {
+      "slug": "seat-ibiza-st",
+      "label": "Ibiza ST",
+      "n": 29
+    },
+    {
+      "slug": "audi-tt-coupe",
+      "label": "TT Coupé",
+      "n": 28
+    },
+    {
+      "slug": "bmw-420",
+      "label": "420",
+      "n": 28
+    },
+    {
+      "slug": "mercedes-benz-clk-200",
+      "label": "CLK 200",
+      "n": 28
+    },
+    {
+      "slug": "toyota-avensis-sw",
+      "label": "Avensis SW",
+      "n": 28
+    },
+    {
+      "slug": "audi-a1-sportback",
+      "label": "A1 Sportback",
+      "n": 27
+    },
+    {
+      "slug": "honda-jazz",
+      "label": "Jazz",
+      "n": 27
+    },
+    {
+      "slug": "jeep-wrangler",
+      "label": "Wrangler",
+      "n": 27
+    },
+    {
+      "slug": "peugeot-107",
+      "label": "107",
+      "n": 27
+    },
+    {
+      "slug": "peugeot-508-rxh",
+      "label": "508 RXH",
+      "n": 27
+    },
+    {
+      "slug": "seat-toledo",
+      "label": "Toledo",
+      "n": 27
+    },
+    {
+      "slug": "citroen-xsara-picasso",
+      "label": "Xsara Picasso",
+      "n": 26
+    },
+    {
+      "slug": "land-rover-range-rover-sport",
+      "label": "Range Rover Sport",
+      "n": 26
+    },
+    {
+      "slug": "nissan-leaf",
+      "label": "Leaf",
+      "n": 26
+    },
+    {
+      "slug": "renault-espace",
+      "label": "Espace",
+      "n": 26
+    },
+    {
+      "slug": "volkswagen-touran",
+      "label": "Touran",
+      "n": 26
+    },
+    {
+      "slug": "kia-rio",
+      "label": "Rio",
+      "n": 25
+    },
+    {
+      "slug": "mercedes-benz-a-250",
+      "label": "A 250",
+      "n": 25
+    },
+    {
+      "slug": "mercedes-benz-e-270",
+      "label": "E 270",
+      "n": 25
+    },
+    {
+      "slug": "peugeot-407-sw",
+      "label": "407 SW",
+      "n": 25
+    },
+    {
+      "slug": "chevrolet-captiva",
+      "label": "Captiva",
+      "n": 24
+    },
+    {
+      "slug": "kia-ceed-sw",
+      "label": "Ceed SW",
+      "n": 24
+    },
+    {
+      "slug": "land-rover-freelander",
+      "label": "Freelander",
+      "n": 24
+    },
+    {
+      "slug": "tesla-model-y",
+      "label": "Model Y",
+      "n": 24
+    },
+    {
+      "slug": "chevrolet-cruze",
+      "label": "Cruze",
+      "n": 23
+    },
+    {
+      "slug": "citroen-c2",
+      "label": "C2",
+      "n": 23
+    },
+    {
+      "slug": "ford-mondeo-sw",
+      "label": "Mondeo SW",
+      "n": 23
+    },
+    {
+      "slug": "hyundai-santa-fe",
+      "label": "Santa Fe",
+      "n": 23
+    },
+    {
+      "slug": "nissan-qashqai-2",
+      "label": "Qashqai +2",
+      "n": 23
+    },
+    {
+      "slug": "opel-adam",
+      "label": "Adam",
+      "n": 23
+    },
+    {
+      "slug": "peugeot-108",
+      "label": "108",
+      "n": 23
+    },
+    {
+      "slug": "renault-kadjar",
+      "label": "Kadjar",
+      "n": 23
+    },
+    {
+      "slug": "volkswagen-bora",
+      "label": "Bora",
+      "n": 23
+    },
+    {
+      "slug": "volvo-c30",
+      "label": "C30",
+      "n": 23
+    },
+    {
+      "slug": "volvo-xc-90",
+      "label": "XC 90",
+      "n": 23
+    },
+    {
+      "slug": "audi-a5",
+      "label": "A5",
+      "n": 22
+    },
+    {
+      "slug": "bmw-i4",
+      "label": "i4",
+      "n": 22
+    },
+    {
+      "slug": "fiat-500l",
+      "label": "500L",
+      "n": 22
+    },
+    {
+      "slug": "fiat-bravo",
+      "label": "Bravo",
+      "n": 22
+    },
+    {
+      "slug": "ford-ranger",
+      "label": "Ranger",
+      "n": 22
+    },
+    {
+      "slug": "hyundai-accent",
+      "label": "Accent",
+      "n": 22
+    },
+    {
+      "slug": "hyundai-i20",
+      "label": "i20",
+      "n": 22
+    },
+    {
+      "slug": "mazda-mx-5",
+      "label": "MX-5",
+      "n": 22
+    },
+    {
+      "slug": "mercedes-benz-cla-200",
+      "label": "CLA 200",
+      "n": 22
+    },
+    {
+      "slug": "mercedes-benz-cla-250",
+      "label": "CLA 250",
+      "n": 22
+    },
+    {
+      "slug": "mercedes-benz-s-320",
+      "label": "S 320",
+      "n": 22
+    },
+    {
+      "slug": "nissan-navara",
+      "label": "Navara",
+      "n": 22
+    },
+    {
+      "slug": "peugeot-307-break",
+      "label": "307 Break",
+      "n": 22
+    },
+    {
+      "slug": "renault-4",
+      "label": "4",
+      "n": 22
+    },
+    {
+      "slug": "suzuki-grand-vitara",
+      "label": "Grand Vitara",
+      "n": 22
+    },
+    {
+      "slug": "toyota-avensis",
+      "label": "Avensis",
+      "n": 22
+    },
+    {
+      "slug": "toyota-land-cruiser",
+      "label": "Land Cruiser",
+      "n": 22
+    },
+    {
+      "slug": "mercedes-benz-c-180",
+      "label": "C 180",
+      "n": 21
+    },
+    {
+      "slug": "nissan-patrol",
+      "label": "Patrol",
+      "n": 21
+    },
+    {
+      "slug": "opel-corsa-e",
+      "label": "Corsa-e",
+      "n": 21
+    },
+    {
+      "slug": "peugeot-206-sw",
+      "label": "206 SW",
+      "n": 21
+    },
+    {
+      "slug": "volkswagen-up",
+      "label": "Up!",
+      "n": 21
+    },
+    {
+      "slug": "bmw-x4",
+      "label": "X4",
+      "n": 20
+    },
+    {
+      "slug": "bmw-z4",
+      "label": "Z4",
+      "n": 20
+    },
+    {
+      "slug": "hyundai-kauai",
+      "label": "Kauai",
+      "n": 20
+    },
+    {
+      "slug": "hyundai-tucson",
+      "label": "Tucson",
+      "n": 20
+    },
+    {
+      "slug": "mazda-5",
+      "label": "5",
+      "n": 20
+    },
+    {
+      "slug": "mercedes-benz-b-180",
+      "label": "B 180",
+      "n": 20
+    },
+    {
+      "slug": "mercedes-benz-cla-220",
+      "label": "CLA 220",
+      "n": 20
+    },
+    {
+      "slug": "nissan-almera",
+      "label": "Almera",
+      "n": 20
+    },
+    {
+      "slug": "peugeot-306",
+      "label": "306",
+      "n": 20
+    },
+    {
+      "slug": "peugeot-407",
+      "label": "407",
+      "n": 20
+    },
+    {
+      "slug": "renault-5",
+      "label": "5",
+      "n": 20
+    },
+    {
+      "slug": "volkswagen-jetta",
+      "label": "Jetta",
+      "n": 20
+    },
+    {
+      "slug": "volvo-s40",
+      "label": "S40",
+      "n": 20
+    },
+    {
+      "slug": "volvo-s60",
+      "label": "S60",
+      "n": 20
+    },
+    {
+      "slug": "alfa-romeo-159-sportwagon",
+      "label": "159 Sportwagon",
+      "n": 19
+    },
+    {
+      "slug": "hyundai-i30",
+      "label": "i30",
+      "n": 19
+    },
+    {
+      "slug": "land-rover-defender",
+      "label": "Defender",
+      "n": 19
+    },
+    {
+      "slug": "mercedes-benz-gle-350",
+      "label": "GLE 350",
+      "n": 19
+    },
+    {
+      "slug": "volkswagen-carocha",
+      "label": "Carocha",
+      "n": 19
+    },
+    {
+      "slug": "volkswagen-new-beetle",
+      "label": "New Beetle",
+      "n": 19
+    },
+    {
+      "slug": "mazda-2",
+      "label": "2",
+      "n": 18
+    },
+    {
+      "slug": "nissan-note",
+      "label": "Note",
+      "n": 18
+    },
+    {
+      "slug": "opel-crossland-x",
+      "label": "Crossland X",
+      "n": 18
+    },
+    {
+      "slug": "renault-megane-scenic",
+      "label": "Mégane Scénic",
+      "n": 18
+    },
+    {
+      "slug": "seat-arona",
+      "label": "Arona",
+      "n": 18
+    },
+    {
+      "slug": "audi-q5",
+      "label": "Q5",
+      "n": 17
+    },
+    {
+      "slug": "peugeot-e-2008",
+      "label": "e-2008",
+      "n": 17
+    },
+    {
+      "slug": "toyota-iq",
+      "label": "iQ",
+      "n": 17
+    },
+    {
+      "slug": "bmw-x2",
+      "label": "X2",
+      "n": 16
+    },
+    {
+      "slug": "cupra-leon",
+      "label": "Leon",
+      "n": 16
+    },
+    {
+      "slug": "toyota-rav4",
+      "label": "RAV4",
+      "n": 15
+    },
+    {
+      "slug": "volkswagen-transporter",
+      "label": "Transporter",
+      "n": 15
+    }
+  ]
+}
