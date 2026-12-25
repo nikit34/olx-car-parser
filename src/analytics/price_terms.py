@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import re
+
+from src.analytics.text_signals import _clean
+
+_AMOUNT = r"(?<![\d.,])(\d{1,3}(?:[ .]\d{3})+|\d{3,6})(?:[.,]\d{1,2})?(?!\d)"
+_EURO = r"\s*(?:€|eur\w*\.?)?\s*"
+_LOAN = (r"(?:cr[ée]dito|financiamento|leasing|renting|d[ií]vida|"
+         r"posi[çc][ãa]o\s+contratual)")
+_PRICE_WORD = r"(?:pre[çc]o|valor|pvp)"
+_STATED = r"(?:anunciado|apresentado|indicado|solicitado|pedido|v[áa]lido)"
+
+
+def _rx(pattern: str) -> re.Pattern:
+    return re.compile(pattern, re.IGNORECASE)
+
+
+_AMOUNT_BEFORE = _rx(_AMOUNT + _EURO + r"[\s(\-–:]*$")
+_AMOUNT_AFTER = _rx(r"^[\s:=\-–(]*(?:de\s+|desde\s+|[ée]\s+)?(?:€|eur\w*\.?)?\s*" + _AMOUNT)
+_OPTIONAL = _rx(r"\b(?:possib\w*|poss[ií]ve\w*|pode\w*|aceit\w*|op[çc][ãa]o|ou)\b")
+_NEGATED = _rx(r"\b(?:sem|n[ãa]o|nem|nenhum\w*)\b")
+
+_VAT_ON_TOP = _rx(
+    r"acresc\w+\s+(?:ainda\s+)?(?:o\s+|d[eo]\s+|ao\s+)?(?:valor\s+do\s+)?iva\b|"
+    r"\biva\s+n[ãa]o\s+(?:est[áa]\s+)?inclu[ií]do|"
+    + _PRICE_WORD + r"\s+(?:sem|s/)\s*iva\b(?!\s*(?:dedut|det|recuper|discrimin))|"
+    + _PRICE_WORD + r"(?:\s+" + _STATED + r")?\s*(?:\+|mais)\s*iva\b"
+)
+_PLUS_VAT = _rx(r"(?:\+|\bmais\b)\s*(?:o\s+)?iva\b")
+
+_LOAN_ON_TOP = _rx(
+    r"(?:\+|\bmais\b|\bacresce\w*)\s*(?:o\s+)?(?:restante\s+|valor\s+d[eo]\s+)?"
+    r"(?:cr[ée]dito\s+(?:associad|no\s+valor|em\s+curso|restante|existente|atual|"
+    r"por\s+(?:pagar|liquidar))|d[ií]vida|"
+    r"(?:presta[çc][õo]es|mensalidades|parcelas)\s+de\s+\d)|"
+    + _PRICE_WORD + r"\s+" + _STATED + r"\s+[ée]\s+(?:apenas\s+|s[óo]\s+)?"
+    r"(?:o\s+valor\s+d[ae]\s+|o\s+d[ae]\s+|a\s+)?entrada\b"
+)
+_LOAN_HANDOVER = _rx(
+    r"\bassum(?:e|a|ir|indo)\s+(?:[oa]s?\s+)?(?:contrato\s+d[eo]\s+|restante\s+d[oa]\s+)?"
+    r"(?:" + _LOAN + r"|restante\b|presta[çc][õo]es|mensalidades|parcelas)|"
+    r"\b(?:repass\w+|trespass\w+|passo|cedo|ceder)\s+(?:d[eoa]\s+|[oa]\s+)?(?:meu\s+)?"
+    r"(?:contrato\s+d[eo]\s+)?" + _LOAN + r"|"
+    r"\b(?:ced[êe]ncia|cess[ãa]o|transfer[êe]ncia)\s+(?:contratual\s+)?(?:d[eoa]\s+)?"
+    r"(?:contrato\s+(?:d[eo]\s+)?)?" + _LOAN
+)
+
+_PAY_IN_FULL = _rx(r"\b(?:totalidade|liquida\w*|pronto\s+pagamento|[àa]\s+vista)\b")
+
+_WITH_TRADE_IN = _rx(
+    r"(?:\bmas\s+|\bs[óo]\s+|\bapenas\s+)?\bcom\s+(?:a\s+|sua\s+|uma\s+)?retomas?\b"
+    r"(?!\s*(?:acresce|soma|mais|\+|a\s+negociar))"
+)
+_CONDITIONAL_PRICE = _rx(
+    _PRICE_WORD + r"\s+" + _STATED + r"\s+(?:[ée]\s+)?(?:apenas\s+|s[óo]\s+)?"
+    r"(?:com|para|mediante)\s+(?:a\s+|o\s+)?(?:retoma|financiamento)\b"
+    r"(?!\s*(?:acresce|soma|mais|\+))"
+)
+
+_RENTED = _rx(r"\balug\w+")
+_BATTERY = _rx(r"\bbater[ií]as?\b")
+
+
+def _amount(match: re.Match | None) -> float | None:
+    return float(re.sub(r"\D", "", match.group(1))) if match else None
+
+
+def _is_asking(amount: float | None, price: float) -> bool:
+    return amount is not None and abs(amount - price) <= price * 0.01
+
+
+def _net_of_vat(text: str, price: float) -> str | None:
+    for pattern, stands_alone in ((_VAT_ON_TOP, True), (_PLUS_VAT, False)):
+        for m in pattern.finditer(text):
+            before = text[max(0, m.start() - 30):m.start()]
+            if _NEGATED.search(before[-6:]):
+                continue
+            amount = _amount(_AMOUNT_BEFORE.search(before))
+            if amount is None and stands_alone:
+                same_sentence = re.split(r"[.!?;]\s", before)[-1]
+                amounts = list(re.finditer(_AMOUNT, same_sentence))
+                amount = _amount(amounts[-1]) if amounts else None
+            if amount is None and stands_alone:
+                amount = _amount(_AMOUNT_AFTER.search(text[m.end():m.end() + 25]))
+            if _is_asking(amount, price) or (amount is None and stands_alone):
+                return m.group(0)
+    return None
+
+
+def _asking_pays_in_full(text: str, price: float) -> bool:
+    return any(
+        _is_asking(_amount(amount), price)
+        for m in _PAY_IN_FULL.finditer(text)
+        for amount in re.finditer(_AMOUNT, text[max(0, m.start() - 25):m.end() + 40])
+    )
+
+
+def _loan_left(text: str, price: float) -> str | None:
+    m = _LOAN_ON_TOP.search(text)
+    if m:
+        return m.group(0)
+    if _asking_pays_in_full(text, price):
+        return None
+    for m in _LOAN_HANDOVER.finditer(text):
+        before = text[max(0, m.start() - 45):m.start()]
+        if not _OPTIONAL.search(before) and not _NEGATED.search(before[-12:]):
+            return m.group(0)
+    return None
+
+
+def _needs_trade_in(text: str, price: float) -> str | None:
+    m = _CONDITIONAL_PRICE.search(text)
+    if m:
+        return m.group(0)
+    for m in _WITH_TRADE_IN.finditer(text):
+        after = _amount(_AMOUNT_AFTER.search(text[m.end():m.end() + 25]))
+        if _is_asking(after, price):
+            return m.group(0)
+        if after is not None and after > price:
+            continue
+        before = text[max(0, m.start() - 30):m.start()]
+        if _is_asking(_amount(_AMOUNT_BEFORE.search(before)), price):
+            return m.group(0)
+    return None
+
+
+def _rented_battery(text: str) -> str | None:
+    for m in _RENTED.finditer(text):
+        before = text[max(0, m.start() - 35):m.start()]
+        near = before + text[m.start():m.end() + 25]
+        if _BATTERY.search(near) and not _NEGATED.search(before):
+            return m.group(0)
+    return None
+
+
+def incomplete_price_phrase(title, description, price) -> str | None:
+    text = re.sub(r"\s+", " ", f"{_clean(title)} {_clean(description)}").strip()
+    if not text or not price or price <= 0:
+        return None
+    phrase = (_loan_left(text, float(price)) or _net_of_vat(text, float(price))
+              or _needs_trade_in(text, float(price)) or _rented_battery(text))
+    return phrase.strip().lower() if phrase else None

@@ -424,6 +424,7 @@ def _normalized_text_list(value) -> list[str]:
 # still imported here for the fallback path: CLI runs off the DB and older
 # witnesses carry the prose but not the column.
 from src.analytics.text_signals import hard_block_phrase  # noqa: E402
+from src.analytics.price_terms import incomplete_price_phrase  # noqa: E402
 
 
 # Severity at which the vision verdict removes a deal from the feed. Kept in
@@ -1152,6 +1153,10 @@ def compute_signals(
 
         if _blocking_deal_reason(listing):
             _dropped["blocked by a veto rule"] += 1
+            continue
+
+        if incomplete_price_phrase(listing.get("title"), listing.get("description"), price):
+            _dropped["advertised price is not the full price"] += 1
             continue
 
         # 1. Undervaluation: gradient boosting predicted price (now includes LLM features).
