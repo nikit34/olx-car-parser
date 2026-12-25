@@ -22,6 +22,8 @@ import unicodedata
 
 import pandas as pd
 
+from src.analytics.price_terms import incomplete_price
+
 _PRICE_TRACK_MAX = 6
 
 
@@ -272,6 +274,11 @@ def build_valuations(listings: pd.DataFrame, predictions: pd.DataFrame,
         blocker = _s(getattr(r, "text_hard_block_phrase", None))
         if blocker:
             rec["hb"] = blocker[:40]
+        incomplete = incomplete_price(getattr(r, "title", None),
+                                      getattr(r, "description", None), price)
+        if incomplete:
+            rec["pc"] = incomplete[0]
+            rec["pq"] = incomplete[1][:40]
         if (_s(getattr(r, "source", None)) or "olx").lower() == "standvirtual":
             rec["sv"] = 1
         # Drop None values to keep the blob small.
@@ -322,7 +329,7 @@ def year_car_shard(slug: str, shards: int = YEAR_CAR_SHARDS) -> int:
     return h % shards
 
 
-YEAR_CAR_FIELDS = ("t", "y", "ms", "p", "fl", "fm", "fh", "km", "fu", "ct", "dom", "hb", "mf", "sv")
+YEAR_CAR_FIELDS = ("t", "y", "ms", "p", "fl", "fm", "fh", "km", "fu", "ct", "dom", "hb", "mf", "pc", "pq", "sv")
 
 
 def year_car_shards(valuations: dict, shards: int = YEAR_CAR_SHARDS) -> list[dict]:

@@ -30,7 +30,7 @@
 import {
   layout, escapeHtml, fmtEur, fmtKm, fmtNum, fmtBuilt, slugify,
   present, thumbBlock, gradeChip, historyCheckBlock, sellerHelpBlock, monthTag, priceFork,
-  analyticsClick, historyAffiliate,
+  analyticsClick, historyAffiliate, priceGap,
 } from "./templates.js";
 
 // ── Publishing thresholds ────────────────────────────────────────────────────
@@ -981,13 +981,15 @@ export function renderYearPage({ guides = "", rec, slug, year, cell, neighbours,
 
   const carVerdict = c => {
     if (c.hb) return { lbl: "avaria declarada", fg: "#8A3A2E", bg: "#FBEDEA", bd: "#F0CFC8" };
+    const gap = priceGap(c);
+    if (gap) return { lbl: gap.lbl, fg: "#9A6B12", bg: "#F6EEDA", bd: "#E8D6A8" };
     if (c.fl != null && c.p < c.fl) return { lbl: "abaixo do justo", fg: "#0B6B3A", bg: "#E6F4EC", bd: "#BFE3D0" };
     if (c.fh != null && c.p > c.fh) return { lbl: "acima do justo", fg: "#8A3A2E", bg: "#FBEDEA", bd: "#F0CFC8" };
     return { lbl: "dentro do justo", fg: "#4A5160", bg: "#F4F6FB", bd: "#D9E0F0" };
   };
   const carQuote = v => typeof v === "string" && v.trim() ? `«${escapeHtml(v.trim())}»` : "";
   const ordered = yearCars || [];
-  const nBelow = ordered.filter(c => !c.hb && c.fl != null && c.p < c.fl).length;
+  const nBelow = ordered.filter(c => !c.hb && !c.pc && c.fl != null && c.p < c.fl).length;
   const carRows = ordered.map(c => {
     const v = carVerdict(c);
     const sub = [
@@ -996,6 +998,7 @@ export function renderYearPage({ guides = "", rec, slug, year, cell, neighbours,
       c.ct ? escapeHtml(c.ct) : "",
       c.dom != null ? `${c.dom}d no mercado` : "",
       c.hb ? `o anúncio diz ${carQuote(c.hb)}` : (c.mf ? `menciona ${carQuote(c.mf)}` : ""),
+      carQuote(c.pq) ? `sobre o preço, o anúncio diz ${carQuote(c.pq)}` : "",
     ].filter(Boolean).join(" · ");
     return `<a href="${escapeHtml(c.url)}" target="_blank" rel="noopener nofollow"${analyticsClick("olx_open", { click_source: "ano", olx_id: String(c.id), market: "pt" })} style="display:flex;gap:14px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;padding:13px 0;border-top:1px solid #E7EAF1;text-decoration:none;color:inherit;">
       <span style="flex:1 1 230px;min-width:0;">
@@ -1018,7 +1021,8 @@ export function renderYearPage({ guides = "", rec, slug, year, cell, neighbours,
       <p class="fc-p" style="margin:0 0 4px;">${nBelow
         ? `${nBelow === 1 ? "Um está" : `${nBelow} estão`} a pedir abaixo do valor justo que estimamos para o exemplar concreto, quilómetros e versão incluídos.`
         : `Nenhum destes pede abaixo do valor justo que estimamos para o exemplar concreto. O preço pedido não é o valor do carro.`}${
-        ordered.some(c => c.hb) ? ` Os que declaram avaria vão no fim: o intervalo justo é de um carro em condições normais e não se aplica a eles.` : ""}</p>
+        ordered.some(c => c.hb) ? ` Os que declaram avaria vão no fim: o intervalo justo é de um carro em condições normais e não se aplica a eles.` : ""}${
+        ordered.some(c => c.pc && !c.hb) ? ` Os que têm mais a pagar além do preço pedido, como crédito ou IVA, também não contam como abaixo do justo.` : ""}</p>
       <div style="border-bottom:1px solid #E7EAF1;">${carRows}</div>
       ${moreCars}
     </section>` : "";

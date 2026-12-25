@@ -1284,6 +1284,31 @@ check("a listing sold for parts says so instead of quoting a fair price", () => 
   assert(out.includes("não se aplica"), "the fair band is not disclaimed");
 });
 
+check("a price that leaves something out is not called a bargain", () => {
+  const base = { t: "VW Golf", y: 2015, p: 9000, fl: 9500, fm: 11000, fh: 12500 };
+  const call = rec => renderAvaliar({ rec, olxId: "JqGTZ", sourceUrl: null, query: "", models,
+                                      spec: null, depositCount: 0, host: HOST, builtAt });
+  const full = call(base);
+  assert(full.includes("ABAIXO DO MERCADO") && !full.includes("PREÇO INCOMPLETO"),
+    "a listing with a full price lost its verdict");
+  const says = { loan: "crédito por pagar", vat: "soma-se o IVA", tradein: "sem retoma",
+                 financing: "preço a pronto", battery: "mensalidade", other: "Confirma o total" };
+  for (const [pc, words] of Object.entries(says)) {
+    const out = call({ ...base, pc, pq: "frase do <vendedor>" });
+    assert(out.includes("PREÇO INCOMPLETO"), `${pc}: the verdict does not say the price is incomplete`);
+    assert(!out.includes("ABAIXO DO MERCADO") && !out.includes("poupas €"), `${pc}: still sold as a saving`);
+    assert(out.includes(words), `${pc}: the page does not say what is missing`);
+    assert(out.includes("«frase do &lt;vendedor&gt;»"), `${pc}: the seller's words are not quoted safely`);
+    assert(!/undefined|NaN/.test(out), `${pc}: a placeholder leaked`);
+  }
+  assert(/11\D?070/.test(call({ ...base, pc: "vat", pq: "acresce iva" })), "the total with IVA is not shown");
+  const dear = call({ ...base, p: 14000, pc: "loan", pq: "+ crédito associado" });
+  assert(dear.includes("ACIMA DO MERCADO") && dear.includes("crédito por pagar"),
+    "a listing already above the market lost its verdict or its warning");
+  const bare = call({ ...base, pc: "loan" });
+  assert(bare.includes("O preço pedido não é o total"), "a condition without a quote renders nothing");
+});
+
 check("every valued listing offers a way back to the original ad", () => {
   const base = { t: "VW Golf 1.6 TDI", y: 2015, p: 9000, fl: 9500, fm: 11000, fh: 12500 };
   const call = (rec, olxId, sourceUrl = null) => renderAvaliar({

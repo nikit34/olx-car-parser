@@ -831,6 +831,27 @@ function importTag(p) {
 // import overstates the real margin (it ignores the ISV the banner warns about).
 // Net it explicitly — with the computed € when we have it, qualitatively otherwise.
 // `base` = the gross figure being netted (buyer: poupas; reseller: margin).
+const PRICE_GAPS = {
+  loan: { short: "falta o crédito", lbl: "sem o crédito",
+          text: () => "Quem compra fica também com um crédito por pagar. Pergunta quanto falta e soma esse valor antes de comparar com o intervalo justo." },
+  vat: { short: "falta o IVA", lbl: "sem IVA",
+         text: price => `Ao preço pedido soma-se o IVA. A 23%, o total fica em cerca de ${fmtEur(Math.round(price * 1.23))}.` },
+  tradein: { short: "só com retoma", lbl: "só com retoma",
+             text: () => "Este preço só vale para quem entrega um carro em troca. Pergunta o preço sem retoma antes de comparar com o intervalo justo." },
+  financing: { short: "só com financiamento", lbl: "só com financiamento",
+               text: () => "Este preço só vale para quem compra com financiamento. Pergunta o preço a pronto antes de comparar com o intervalo justo." },
+  battery: { short: "falta o aluguer da bateria", lbl: "bateria alugada",
+             text: () => "A bateria é alugada, por isso ao preço do carro soma-se uma mensalidade. Pergunta o valor antes de comparar com o intervalo justo." },
+};
+
+export function priceGap(rec) {
+  if (!rec || !rec.pc) return null;
+  return PRICE_GAPS[rec.pc] || {
+    short: "há mais a pagar", lbl: "preço incompleto",
+    text: () => "O preço pedido não é tudo o que se paga. Confirma o total com o vendedor antes de comparar com o intervalo justo.",
+  };
+}
+
 function netIsvNote(p, base) {
   if (!p.importPending) return "";
   const a = GRADE_COLORS.amber, red = GRADE_COLORS.red;
@@ -1907,6 +1928,11 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, comp
       tag = "🟢 PREÇO JUSTO"; vc = g;
       line = (saving != null && saving > 0) ? `poupas ${fmtEur(saving)} vs a mediana` : "dentro do intervalo de mercado";
     }
+    const gap = priceGap(rec);
+    if (gap && vc !== rd) {
+      tag = "⚠️ PREÇO INCOMPLETO"; vc = amber;
+      line = gap.short;
+    }
     const isvR = ISV_RANGE[isvTier(price)] || "";
     const importBanner = !rec.imp ? "" : (rec.ip ? `
         <div class="exclusive" style="background:${amber.bg};border:1px solid ${amber.br};align-items:flex-start;margin-top:16px;">
@@ -1970,6 +1996,11 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, comp
         : `<div style="font-size:12px;color:#8A8F98;margin-top:12px;">Anúncio online há <b style="color:#16181D;">${rec.dom} ${rec.dom === 1 ? "dia" : "dias"}</b>.</div>`;
     }
     const quote = v => typeof v === "string" && v.trim() ? `«${escapeHtml(v.trim())}»` : "";
+    const gapBlock = !gap ? "" : `
+        <div class="exclusive" style="background:${amber.bg};border:1px solid ${amber.br};align-items:flex-start;margin-top:16px;">
+          <span style="font-size:15px;">⚠️</span>
+          <span class="x" style="color:#6B4E12;"><b style="color:${amber.fg};">${quote(rec.pq) ? `O próprio anúncio diz ${quote(rec.pq)}.` : "O preço pedido não é o total."}</b> ${gap.text(price)}</span>
+        </div>`;
     const faultBlock = rec.hb
       ? `<div class="exclusive" style="background:${rd.bg};border:1px solid ${rd.br};align-items:flex-start;margin-top:16px;">
            <span style="font-size:15px;">🛑</span>
@@ -2007,6 +2038,7 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, comp
           <div class="gauge-head"><span>${fmtEur(fl)}</span><span>intervalo justo de mercado</span><span>${fmtEur(fh)}</span></div>
           <div class="gauge-track"><div class="gauge-pin" style="left:${gaugePos}%;"></div></div>
         </div>
+        ${gapBlock}
         ${importBanner}
         ${comparableBlock}
         ${cutBlock}

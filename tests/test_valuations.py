@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from src.analytics.valuations import build_valuations
+from src.analytics.valuations import build_valuations, year_car_shards
 
 
 NOW = pd.Timestamp.now(tz="UTC")
@@ -107,6 +107,36 @@ class TestFaultPhrases:
             _predictions())["cars"]["AAA"]
         assert car["mf"] == "fuga de óleo"
         assert car["hb"] == "para peças"
+
+
+class TestIncompletePrice:
+    def _car(self, **over):
+        return build_valuations(_listings(**over), _predictions())["cars"]["AAA"]
+
+    @pytest.mark.parametrize("description,kind,quote", [
+        ("9000 euros + crédito associado no valor de 5.890 euros", "loan", "+ crédito associado"),
+        ("Ao valor apresentado acresce IVA", "vat", "acresce iva"),
+        ("Preço 11000€ Posso aceitar 9000€ mas com retoma", "tradein", "mas com retoma"),
+        ("Preço válido para financiamento", "financing", "preço válido para financiamento"),
+        ("Bateria alugada à Renault", "battery", "alugada"),
+    ])
+    def test_the_condition_travels_with_the_car(self, description, kind, quote):
+        car = self._car(description=description)
+        assert car["pc"] == kind
+        assert car["pq"] == quote
+
+    @pytest.mark.parametrize("description", ["", None, float("nan"), "Aceito retoma"])
+    def test_a_full_price_carries_no_condition(self, description):
+        car = self._car(description=description)
+        assert "pc" not in car
+        assert "pq" not in car
+
+    def test_the_year_shards_keep_the_condition(self):
+        blob = build_valuations(_listings(description="Valor + IVA"), _predictions())
+        shards = year_car_shards(blob)
+        rec = next(s["cars"]["AAA"] for s in shards if s["cars"])
+        assert rec["pc"] == "vat"
+        assert rec["pq"] == "valor + iva"
 
 
 class TestAHoleInTheTextColumns:

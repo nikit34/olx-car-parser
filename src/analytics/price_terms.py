@@ -31,7 +31,7 @@ _PLUS_VAT = _rx(r"(?:\+|\bmais\b)\s*(?:o\s+)?iva\b")
 
 _LOAN_ON_TOP = _rx(
     r"(?:\+|\bmais\b|\bacresce\w*)\s*(?:o\s+)?(?:restante\s+|valor\s+d[eo]\s+)?"
-    r"(?:cr[ée]dito\s+(?:associad|no\s+valor|em\s+curso|restante|existente|atual|"
+    r"(?:cr[ée]dito\s+(?:associad\w*|no\s+valor|em\s+curso|restante|existente|atual|"
     r"por\s+(?:pagar|liquidar))|d[ií]vida|"
     r"(?:presta[çc][õo]es|mensalidades|parcelas)\s+de\s+\d)|"
     + _PRICE_WORD + r"\s+" + _STATED + r"\s+[ée]\s+(?:apenas\s+|s[óo]\s+)?"
@@ -125,7 +125,7 @@ def _needs_trade_in(text: str, price: float) -> str | None:
     return None
 
 
-def _rented_battery(text: str) -> str | None:
+def _rented_battery(text: str, _price: float) -> str | None:
     for m in _RENTED.finditer(text):
         before = text[max(0, m.start() - 35):m.start()]
         near = before + text[m.start():m.end() + 25]
@@ -134,10 +134,23 @@ def _rented_battery(text: str) -> str | None:
     return None
 
 
-def incomplete_price_phrase(title, description, price) -> str | None:
+def incomplete_price(title, description, price) -> tuple[str, str] | None:
     text = re.sub(r"\s+", " ", f"{_clean(title)} {_clean(description)}").strip()
     if not text or not price or price <= 0:
         return None
-    phrase = (_loan_left(text, float(price)) or _net_of_vat(text, float(price))
-              or _needs_trade_in(text, float(price)) or _rented_battery(text))
-    return phrase.strip().lower() if phrase else None
+    price = float(price)
+    checks = (("loan", _loan_left), ("vat", _net_of_vat),
+              ("tradein", _needs_trade_in), ("battery", _rented_battery))
+    for kind, check in checks:
+        phrase = check(text, price)
+        if phrase:
+            phrase = phrase.strip().lower()
+            if kind == "tradein" and "financiamento" in phrase:
+                kind = "financing"
+            return kind, phrase
+    return None
+
+
+def incomplete_price_phrase(title, description, price) -> str | None:
+    found = incomplete_price(title, description, price)
+    return found[1] if found else None
