@@ -97,6 +97,32 @@ def photo_overlap(a_hashes, b_hashes,
     return matched, matched / min(len(a), len(b))
 
 
+def comparable_galleries(by_listing: dict[str, list[str]],
+                         car_of: dict) -> dict[str, list[str]]:
+    """The galleries that can settle whether two ads show one car.
+
+    ``car_of`` names the make and model behind each listing; a frame seen under
+    more than one name is a dealer's card and is dropped. Counting listings
+    instead would drop the photos of a car re-posted five times. A gallery left
+    with fewer than :data:`MIN_MATCHED_PHOTOS` frames, or whose listing
+    ``car_of`` does not know, is absent from the result.
+    """
+    known = {i: hashes for i, hashes in by_listing.items() if i in car_of}
+    seen_on: dict[str, object] = {}
+    templates: set[str] = set()
+    for olx_id, hashes in known.items():
+        car = car_of[olx_id]
+        for h in set(hashes or []):
+            if seen_on.setdefault(h, car) != car:
+                templates.add(h)
+    out = {}
+    for olx_id, hashes in known.items():
+        kept = [h for h in usable_hashes(hashes) if h not in templates]
+        if len(kept) >= MIN_MATCHED_PHOTOS:
+            out[olx_id] = kept
+    return out
+
+
 def _bands(h: str) -> list[tuple[int, str]]:
     return [(i, h[i * BAND_HEX:(i + 1) * BAND_HEX]) for i in range(BANDS)]
 

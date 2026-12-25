@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 from src.analytics.photo_match import (
-    find_pairs, load_photo_hashes, photo_overlap, stock_hashes, usable_hashes,
+    comparable_galleries, find_pairs, load_photo_hashes, photo_overlap, stock_hashes, usable_hashes,
 )
 from src.models.listing import Listing
 from src.models.photo import ListingPhoto
@@ -147,6 +147,36 @@ class TestFindPairs:
 
     def test_a_listing_never_pairs_with_itself(self):
         assert find_pairs({"a": ["0f1e2d3c4b5a6978", "0f1e2d3c4b5a6979"]}) == {}
+
+
+class TestComparableGalleries:
+    CARD, REPORT = "0f1e2d3c4b5a6978", "7a3b19e5c2d40816"
+    OWN = ["1111222233334444", "f0e1d2c3b4a59687"]
+
+    def test_a_card_seen_on_two_models_is_not_a_car(self):
+        out = comparable_galleries(
+            {"golf": [self.CARD, *self.OWN], "van": [self.CARD, "85c4e61a3d2bf7e9",
+                                                    "9999aaaabbbbcccc"]},
+            {"golf": ("Volkswagen", "Golf"), "van": ("Citroen", "Spacetourer")})
+        assert out["golf"] == self.OWN
+        assert self.CARD not in out["van"]
+
+    def test_a_car_posted_many_times_keeps_its_photographs(self):
+        ads = {f"ad{i}": self.OWN for i in range(9)}
+        out = comparable_galleries(ads, {i: ("Volkswagen", "Golf") for i in ads})
+        assert out == ads
+
+    def test_too_few_frames_left_means_nobody_could_look(self):
+        out = comparable_galleries(
+            {"golf": [self.CARD, self.REPORT, self.OWN[0]],
+             "van": [self.CARD, self.REPORT]},
+            {"golf": ("Volkswagen", "Golf"), "van": ("Citroen", "Spacetourer")})
+        assert out == {}
+
+    def test_a_listing_outside_the_corpus_has_no_say(self):
+        out = comparable_galleries(
+            {"golf": self.OWN, "elsewhere": self.OWN}, {"golf": ("Volkswagen", "Golf")})
+        assert out == {"golf": self.OWN}
 
 
 class TestSaveListingPhotos:

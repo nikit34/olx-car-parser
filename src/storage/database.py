@@ -320,6 +320,7 @@ def init_db(db_url: str | None = None):
     # need an explicit ``CREATE INDEX IF NOT EXISTS`` to match the ORM.
     _migrate_relist_columns = [
         ("photo_score", "REAL"),
+        ("photo_matches", "INTEGER"),
     ]
     _migrate_indexes = [
         ("ix_listings_seller_uuid", "listings", "seller_uuid"),

@@ -15,6 +15,7 @@ from src.analytics.relist import (
     compute_match_score,
     compute_segment_dom_median,
     find_relists,
+    is_same_car,
 )
 
 
@@ -610,3 +611,102 @@ def test_build_outcomes_df_rejects_zero_buy_price():
     ])
     out = build_outcomes_df(relist_df, listings_df=listings_df)
     assert out.empty
+
+
+FRAMES_A = ["0f1e2d3c4b5a6978", "7a3b19e5c2d40816", "1111222233334444"]
+FRAMES_B = ["f0e1d2c3b4a59687", "85c4e61a3d2bf7e9", "9999aaaabbbbcccc"]
+
+
+def _sold(olx_id="gone", **kw):
+    return _listing(**{
+        "olx_id": olx_id, "is_active": False, "deactivation_reason": "sold",
+        "deactivated_at": _utc(2026, 3, 1), **kw})
+
+
+def _later(olx_id, day=10, **kw):
+    return _listing(**{"olx_id": olx_id, "first_seen_at": _utc(2026, 3, day), **kw})
+
+
+class TestSameCar:
+    TEXT = dict(match_score=0.9, mileage_delta_km=200,
+                original_price_eur=10_000.0, relist_price_eur=9_500.0)
+
+    @pytest.mark.parametrize("matches, expected", [
+        (None, True), (float("nan"), True), (1, True), (0, False), (2, True)])
+    def test_only_an_empty_comparison_overrules_solid_text(self, matches, expected):
+        assert is_same_car(matches, **self.TEXT) is expected
+
+    def test_photographs_confirm_what_the_text_cannot(self):
+        assert is_same_car(3, 0.55, None, None, None) is True
+        assert is_same_car(1, 0.55, None, None, None) is False
+
+    @pytest.mark.parametrize("field, value", [
+        ("match_score", 0.79),
+        ("mileage_delta_km", None),
+        ("mileage_delta_km", float("nan")),
+        ("mileage_delta_km", 1_001),
+        ("mileage_delta_km", -501),
+        ("original_price_eur", None),
+        ("original_price_eur", 0.0),
+        ("relist_price_eur", 13_100.0),
+        ("relist_price_eur", 6_900.0),
+    ])
+    def test_without_photographs_every_text_check_has_to_hold(self, field, value):
+        assert is_same_car(None, **{**self.TEXT, field: value}) is False
+
+    @pytest.mark.parametrize("field, value", [
+        ("match_score", 0.8), ("mileage_delta_km", 1_000),
+        ("mileage_delta_km", -500), ("relist_price_eur", 13_000.0),
+        ("relist_price_eur", 7_000.0),
+    ])
+    def test_the_text_limits_are_inclusive(self, field, value):
+        assert is_same_car(None, **{**self.TEXT, field: value}) is True
+
+
+class TestPhotoEvidenceInTheChoice:
+    def _pick(self, hashes, *rows):
+        out = find_relists(pd.DataFrame(list(rows)), photo_hashes=hashes)
+        return out.iloc[0] if len(out) else None
+
+    def test_shared_photographs_beat_a_better_text_score(self):
+        row = self._pick(
+            {"gone": FRAMES_A, "twin": FRAMES_B, "same": FRAMES_A[:2]},
+            _sold(), _later("twin"),
+            _later("same", color="Azul", district="Lisboa", generation=None))
+        assert row["relist_olx_id"] == "same"
+        assert row["photo_matches"] == 2
+        assert row["photo_score"] == pytest.approx(1.0)
+
+    def test_shared_photographs_admit_an_ad_too_sparse_to_score(self):
+        bare = dict(engine_cc=None, horsepower=None, color=None, district=None,
+                    generation=None, doors=None, seats=None, drive_type=None)
+        assert self._pick({}, _sold(), _later("same", **bare)) is None
+        row = self._pick({"gone": FRAMES_A, "same": FRAMES_A},
+                         _sold(), _later("same", **bare))
+        assert row["relist_olx_id"] == "same"
+        assert row["match_score"] < DEFAULT_MATCH_THRESHOLD
+
+    def test_shared_photographs_do_not_open_a_hard_gate(self):
+        assert self._pick({"gone": FRAMES_A, "same": FRAMES_A},
+                          _sold(), _later("same", year=2019)) is None
+
+    def test_galleries_that_disagree_are_recorded_as_a_zero(self):
+        row = self._pick({"gone": FRAMES_A, "twin": FRAMES_B}, _sold(), _later("twin"))
+        assert row["photo_matches"] == 0
+
+    def test_a_missing_gallery_is_not_a_zero(self):
+        row = self._pick({"gone": FRAMES_A}, _sold(), _later("twin"))
+        assert pd.isna(row["photo_matches"])
+        assert pd.isna(row["photo_score"])
+
+    def test_a_steady_odometer_beats_a_higher_score(self):
+        row = self._pick(
+            {}, _sold(), _later("driven", mileage_km=80_000 + 2_500),
+            _later("steady", mileage_km=80_100, color="Azul"))
+        assert row["relist_olx_id"] == "steady"
+
+    def test_a_cross_posted_copy_does_not_turn_the_car_into_a_template(self):
+        row = self._pick(
+            {"gone": FRAMES_A, "same": FRAMES_A, "copy": FRAMES_A},
+            _sold(), _later("same"), _later("copy", duplicate_of="same"))
+        assert row["photo_matches"] == len(FRAMES_A)

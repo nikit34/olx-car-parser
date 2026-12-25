@@ -100,6 +100,28 @@ def test_migration_is_idempotent(fresh_schema):
     assert "seller_uuid" in _table_columns(fresh_schema, "listings")
 
 
+def test_stored_relist_pairs_gain_the_frame_count(fresh_schema):
+    _build_legacy_db(fresh_schema)
+    engine = create_engine(fresh_schema)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE relist_events DROP COLUMN photo_matches"))
+        conn.execute(text(
+            "INSERT INTO relist_events (original_olx_id, relist_olx_id, gap_days, "
+            "match_score, photo_score) VALUES ('a', 'b', 3, 0.7, 0.5)"))
+    engine.dispose()
+    reset_module_engine_cache()
+    from src.storage.database import init_db
+
+    init_db(fresh_schema)
+
+    assert "photo_matches" in _table_columns(fresh_schema, "relist_events")
+    engine = create_engine(fresh_schema)
+    with engine.connect() as conn:
+        assert conn.execute(text(
+            "SELECT photo_score, photo_matches FROM relist_events")).one() == (0.5, None)
+    engine.dispose()
+
+
 def test_partial_v3_db_gets_new_seller_columns(fresh_schema):
     """A dev database that ran an early v3 migration may already have
     ``sellers`` but lack the bucketing/identity columns added later.

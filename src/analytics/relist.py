@@ -7,8 +7,8 @@ realised flip margin without manual portfolio entry. Output is
 consumable by ``decision.calibrate_thresholds`` to grid-search
 ``DEFAULT_TUNABLES`` against actual realised P&L.
 
-The matcher is text-fingerprint only (no VIN field on OLX/SV; no photo
-embeddings yet) with tolerances on the noisy attributes:
+Candidates come from a text fingerprint (no VIN field on OLX/SV) with
+tolerances on the noisy attributes:
 
   - exact: brand, model, year, fuel_type, transmission
   - tolerant: engine_cc (±50 cc), horsepower (±10 hp), color (after
@@ -23,6 +23,10 @@ segments don't waste budget on stale candidates and slow-moving ones
 don't get truncated. Beyond 365 days the match-score distribution is
 dominated by random-coincidence pairs in the 2025 cohort backtest, so
 that's the hard outer cap.
+
+A candidate is not yet the same car: on 2026-12-25 only about 15% of the best
+text candidates were. ``is_same_car`` is the bar a pair has to clear before
+anything downstream may read it as "this car came back".
 """
 from __future__ import annotations
 
@@ -32,6 +36,10 @@ from typing import Mapping
 
 import numpy as np
 import pandas as pd
+
+from src.analytics.photo_match import (
+    MIN_MATCHED_PHOTOS, comparable_galleries, photo_overlap,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -59,6 +67,10 @@ MIN_WINDOW_DAYS = 60
 # headroom for storage-then-sale or commercial use).
 MILEAGE_NOISE_FLOOR_KM = 2000
 MAX_KM_PER_DAY = 100.0
+
+SAME_CAR_MIN_SCORE = 0.8
+SAME_CAR_KM_DELTA = (-500.0, 1000.0)
+SAME_CAR_PRICE_RATIO = (0.7, 1.3)
 
 
 # ---------------------------------------------------------------------------
@@ -136,6 +148,38 @@ def _present(v) -> bool:
     if isinstance(v, str) and not v.strip():
         return False
     return True
+
+
+def is_same_car(
+    photo_matches,
+    match_score,
+    mileage_delta_km,
+    original_price_eur,
+    relist_price_eur,
+) -> bool:
+    """Whether a candidate pair is solid enough to be read as one car.
+
+    Photographs decide when both galleries could be compared: enough shared
+    frames confirm the pair, none rejects it. ``photo_matches`` of None means
+    nobody could look and a single shared frame settles nothing; both fall back
+    to the text, which then has to hold on score, odometer and price at once.
+    """
+    if _present(photo_matches):
+        if photo_matches >= MIN_MATCHED_PHOTOS:
+            return True
+        if photo_matches == 0:
+            return False
+    if not all(map(_present, (match_score, mileage_delta_km,
+                              original_price_eur, relist_price_eur))):
+        return False
+    if match_score < SAME_CAR_MIN_SCORE or original_price_eur <= 0:
+        return False
+    km_low, km_high = SAME_CAR_KM_DELTA
+    ratio_low, ratio_high = SAME_CAR_PRICE_RATIO
+    return bool(
+        km_low <= mileage_delta_km <= km_high
+        and ratio_low <= relist_price_eur / original_price_eur <= ratio_high
+    )
 
 
 def compute_match_score(
@@ -340,26 +384,40 @@ def _row_records(df: pd.DataFrame) -> list[dict]:
     return [dict(zip(fields, values)) for values in zip(*columns)]
 
 
+def _mileage_delta(original: dict, candidate: dict) -> int | None:
+    o_km, c_km = original.get("mileage_km"), candidate.get("mileage_km")
+    if not _present(o_km) or not _present(c_km):
+        return None
+    return int(float(c_km) - float(o_km))
+
+
 def find_relists(
     listings_df: pd.DataFrame,
     dom_median_by_segment: Mapping[tuple, float] | None = None,
     *,
     threshold: float = DEFAULT_MATCH_THRESHOLD,
+    photo_hashes: Mapping[str, list[str]] | None = None,
 ) -> pd.DataFrame:
     """Scan a listings dataframe for re-listing pairs.
 
     For each row with ``deactivation_reason == "sold"``, search for
     candidate listings of the same brand+model+year whose
     ``first_seen_at`` falls within the segment's adaptive window
-    (4 × DoM, clamped) after the original's ``deactivated_at``. The
-    highest-scoring candidate above ``threshold`` is recorded as a
-    re-listing — ties are broken by smaller gap.
+    (4 × DoM, clamped) after the original's ``deactivated_at``. One
+    candidate per original is recorded: one the photographs confirm first,
+    then one that clears ``is_same_car`` on text, then the highest score,
+    ties broken by smaller gap. Shared photographs admit a candidate below
+    ``threshold`` too, because a sparse ad scores low on the car it shows.
 
     Returns columns:
         original_olx_id, relist_olx_id, gap_days, match_score,
         original_price_eur, relist_price_eur, price_delta_eur,
         price_delta_pct, mileage_delta_km, match_reasons (list[str]),
-        window_days_used.
+        window_days_used, photo_matches (frames in common), photo_score
+        (their share of the smaller gallery); the last two are None when
+        either gallery could not be compared.
+
+    *photo_hashes* is ``photo_match.load_photo_hashes`` output.
 
     *dom_median_by_segment* is the same map produced by
     ``decision.build_context`` — keyed on (brand, model, generation_or_None).
@@ -412,6 +470,10 @@ def find_relists(
 
     rows: list[dict] = []
     dom_map = dom_median_by_segment or {}
+    galleries = comparable_galleries(
+        photo_hashes or {},
+        {rec.get("olx_id"): (rec["brand"], rec["model"]) for rec in records},
+    )
 
     for orig_idx in np.flatnonzero(is_original).tolist():
         orig = records[orig_idx]
@@ -433,8 +495,9 @@ def find_relists(
         start = bisect.bisect_right(candidate_times, deact)
         stop = bisect.bisect_right(candidate_times, window_end, start)
 
-        # (score, cand_idx, MatchResult, gap_days)
-        best: tuple[float, object, MatchResult, float] | None = None
+        orig_gallery = galleries.get(orig.get("olx_id"))
+        orig_price = orig.get("price_eur")
+        best = None
 
         for i in range(start, stop):
             cand_idx = candidate_positions[i]
@@ -442,20 +505,30 @@ def find_relists(
                 continue
 
             gap_days = (candidate_times[i] - deact).total_seconds() / 86400
-            result = compute_match_score(orig, records[cand_idx], gap_days)
-            if result.rejected or result.score < threshold:
+            cand = records[cand_idx]
+            result = compute_match_score(orig, cand, gap_days)
+            if result.rejected:
                 continue
-            if best is None or result.score > best[0] or (
-                result.score == best[0] and gap_days < best[3]
-            ):
-                best = (result.score, cand_idx, result, gap_days)
+            shared, share = None, None
+            cand_gallery = galleries.get(cand.get("olx_id"))
+            if orig_gallery and cand_gallery:
+                shared, share = photo_overlap(orig_gallery, cand_gallery)
+            by_photo = shared is not None and shared >= MIN_MATCHED_PHOTOS
+            if result.score < threshold and not by_photo:
+                continue
+            same_car = is_same_car(
+                shared, round(result.score, 3), _mileage_delta(orig, cand),
+                orig_price, cand.get("price_eur"),
+            )
+            rank = (by_photo, same_car, result.score, -gap_days)
+            if best is None or rank > best[0]:
+                best = (rank, cand_idx, result, gap_days, shared, share)
 
         if best is None:
             continue
 
-        score, cand_idx, result, gap_days = best
+        _, cand_idx, result, gap_days, shared, share = best
         cand = records[cand_idx]
-        orig_price = orig.get("price_eur")
         cand_price = cand.get("price_eur")
         delta_eur: float | None = None
         delta_pct: float | None = None
@@ -464,15 +537,11 @@ def find_relists(
             if float(orig_price) > 0:
                 delta_pct = delta_eur / float(orig_price) * 100
 
-        mileage_delta = None
-        if _present(orig.get("mileage_km")) and _present(cand.get("mileage_km")):
-            mileage_delta = int(float(cand["mileage_km"]) - float(orig["mileage_km"]))
-
         rows.append({
             "original_olx_id": orig.get("olx_id"),
             "relist_olx_id": cand.get("olx_id"),
             "gap_days": round(gap_days, 1),
-            "match_score": round(score, 3),
+            "match_score": round(result.score, 3),
             "original_price_eur": (
                 float(orig_price) if _present(orig_price) else None
             ),
@@ -485,9 +554,11 @@ def find_relists(
             "price_delta_pct": (
                 round(delta_pct, 1) if delta_pct is not None else None
             ),
-            "mileage_delta_km": mileage_delta,
+            "mileage_delta_km": _mileage_delta(orig, cand),
             "match_reasons": list(result.reasons),
             "window_days_used": window_days,
+            "photo_matches": shared,
+            "photo_score": share,
         })
 
     if not rows:
@@ -501,6 +572,7 @@ def _empty_relist_df() -> pd.DataFrame:
         "original_price_eur", "relist_price_eur",
         "price_delta_eur", "price_delta_pct",
         "mileage_delta_km", "match_reasons", "window_days_used",
+        "photo_matches", "photo_score",
     ])
 
 

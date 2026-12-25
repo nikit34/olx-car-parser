@@ -23,7 +23,7 @@ from src.analytics.liquidity import (
     RETIRE_EVENTS,
     WINDOW_DAYS,
     build_liquidity,
-    chain_relists,
+    chain_relists, relist_roots,
     page_records,
     prepare,
     sell_speed_frame,
@@ -231,27 +231,6 @@ class TestRelistsAndDiscounts:
         assert chained["md"] > flat["md"]
         assert chained["rb"] == pytest.approx(1.0, abs=0.01)
 
-    def test_a_floor_is_only_a_floor_when_the_matches_behind_it_are_solid(self):
-        first = _rows(50, days=10, spread=0)
-        second = _rows(50, days=10, start=300, spread=0)
-        for i, row in enumerate(second):
-            row["first_seen_at"] = first[i]["last_scraped_at"] + pd.Timedelta(days=7)
-            row["last_scraped_at"] = row["first_seen_at"] + pd.Timedelta(days=10)
-            row["deactivated_at"] = row["last_scraped_at"]
-        def _pairs(score):
-            return pd.DataFrame([
-                {"original_olx_id": first[i]["olx_id"], "relist_olx_id": second[i]["olx_id"],
-                 "match_score": score, "gap_days": 7.0} for i in range(50)])
-        key = ("Volkswagen", "Golf")
-        solid = build_liquidity(_df(first, second, _watchers()), pairs=_pairs(0.9),
-                                now=NOW)["models"][key]
-        shaky = build_liquidity(_df(first, second, _watchers()), pairs=_pairs(0.7),
-                                now=NOW)["models"][key]
-        assert solid["rb"] == pytest.approx(1.0, abs=0.01)
-        assert shaky["rb"] == pytest.approx(0.0, abs=0.01)
-        assert solid["md"] == shaky["md"]
-        assert solid["n"] == shaky["n"]
-
     def test_a_car_still_on_sale_under_its_second_advert_is_censored(self):
         first = _rows(40, days=10, spread=0)
         for row in first:
@@ -280,6 +259,18 @@ class TestRelistsAndDiscounts:
         hops = dict(zip(chained["olx_id"], chained["_hops"]))
         assert hops[second[0]["olx_id"]] == 2
         assert set(hops.values()) == {1, 2}
+
+    def test_a_parent_the_photographs_name_beats_a_better_text_score(self):
+        first = _rows(2, days=10, spread=0)
+        second = _rows(1, days=10, start=300, spread=0)
+        pairs = pd.DataFrame([
+            {"original_olx_id": first[0]["olx_id"], "relist_olx_id": second[0]["olx_id"],
+             "match_score": 0.70, "gap_days": 9.0, "photo_matches": 4},
+            {"original_olx_id": first[1]["olx_id"], "relist_olx_id": second[0]["olx_id"],
+             "match_score": 0.95, "gap_days": 4.0, "photo_matches": None},
+        ])
+        roots = relist_roots(_df(first, second), pairs)
+        assert roots[second[0]["olx_id"]] == first[0]["olx_id"]
 
     def test_the_discount_is_measured_against_the_first_price_we_saw(self):
         cut = _rows(60, days=40, price=9000, first_price=10000)

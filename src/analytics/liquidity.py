@@ -38,12 +38,12 @@ ended last week has not had time to come back.
 Because they definitely did not sell, they are not counted as one: an ending
 that came back is censored at the day it ended, exactly like a listing still up.
 Measured on the Portuguese corpus on 2026-09-19, counting them as sales put the
-market's share-gone-by-30-days at 0.59 instead of 0.49, and on the models that
-relist most — Peugeot 206, Renault Mégane, Opel Corsa, BMW 320 — it overstated
-that share by 19 to 24 points and halved the median. Those are the cheap,
-OLX-heavy models the deal feed surfaces most, so the error was not spread
-evenly. ``rb`` keeps being reported against every ending, censored or not,
-because it is the measure of how much of this correction the matcher can see.
+market's share-gone-by-30-days at 0.59 instead of 0.49. Most of that gap was the
+matcher and not the market: on 2026-12-25 only about 15% of its pairs turned out
+to be one car, so the pairs that reach this module now have to clear
+``relist.is_same_car`` first. ``rb`` keeps being reported against every ending,
+censored or not, because it is the measure of how much of this correction the
+matcher can see.
 
 Everything is gated on sample size and simply absent below it, like every other
 public figure here (see feedback_quality_over_coverage).
@@ -60,7 +60,6 @@ MIN_EVENTS = 40
 RETIRE_EVENTS = 20
 MIN_CELL_EVENTS = 40
 MIN_SELL_EVENTS = 8
-RB_MIN_SCORE = 0.8
 WINDOW_DAYS = 365
 MAX_DAYS = 400
 HORIZONS = (30, 60, 90)
@@ -270,8 +269,9 @@ def relist_roots(listings: pd.DataFrame, pairs: pd.DataFrame) -> pd.Series:
 
     The matcher is not one-to-one — on 2026-09-19, 5 459 re-listings had more
     than one candidate parent and 6 388 adverts more than one candidate child —
-    so each link keeps the best-scoring candidate with ties broken by the
-    shorter gap, and then each advert keeps one parent and one child. What
+    so each link keeps the candidate with the most photographs in common, then
+    the best-scoring one with ties broken by the shorter gap, and then each
+    advert keeps one parent and one child. What
     survives is a forest, and this walks each advert up to its root.
     """
     need = {"original_olx_id", "relist_olx_id"}
@@ -288,7 +288,7 @@ def relist_roots(listings: pd.DataFrame, pairs: pd.DataFrame) -> pd.Series:
     links = links[links["original_olx_id"] != links["relist_olx_id"]]
     if links.empty:
         return pd.Series(dtype=object)
-    order = [c for c in ("match_score", "gap_days") if c in links.columns]
+    order = [c for c in ("photo_matches", "match_score", "gap_days") if c in links.columns]
     if order:
         links = links.sort_values(order, ascending=[c == "gap_days" for c in order])
     links = links.drop_duplicates("relist_olx_id").drop_duplicates("original_olx_id")
@@ -320,11 +320,12 @@ def chain_relists(listings: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
     through them — the median gap is three weeks.
 
     The matcher is not one-to-one (5,459 re-listings had more than one
-    candidate parent on 2026-09-19), so each link keeps the best-scoring
-    candidate, ties broken by the shorter gap, and each advert keeps one
-    parent and one child. The asking price on the surviving row is the last
-    one seen on the chain and ``first_price_eur`` stays the first, so the
-    discount stats describe the whole campaign rather than its final advert.
+    candidate parent on 2026-09-19), so each link keeps the candidate with the
+    most photographs in common, then the best-scoring one, ties broken by the
+    shorter gap, and each advert keeps one parent and one child. The asking
+    price on the surviving row is the last one seen on the chain and
+    ``first_price_eur`` stays the first, so the discount stats describe the
+    whole campaign rather than its final advert.
     """
     roots = relist_roots(listings, pairs)
     if roots.empty:
@@ -344,12 +345,6 @@ def chain_relists(listings: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
     roots = df[df["olx_id"] == df["_root"]].copy()
     size = df.groupby("_root", sort=False).size()
     roots["_hops"] = roots["_root"].map(size).fillna(1).astype(int)
-    if "match_score" in pairs.columns:
-        best = pairs.copy()
-        best["original_olx_id"] = best["original_olx_id"].astype(str)
-        best = best.groupby("original_olx_id")["match_score"].max()
-        by_root = df.assign(_s=df["olx_id"].map(best)).groupby("_root", sort=False)["_s"].max()
-        roots["_conf"] = roots["_root"].map(by_root).fillna(0.0)
     for col in ("last_scraped_at", "deactivated_at", "is_active", "price_eur"):
         if col in roots.columns and col in last.columns:
             roots[col] = roots["_root"].map(last[col])
@@ -378,14 +373,11 @@ def build_liquidity(
     that came back — the unit stays the advert and those endings are censored.
     Both are honest; the chain measures the longer, truer stretch of time.
 
-    ``rb`` counts only chains whose best link clears ``RB_MIN_SCORE``, because
-    it is published as a floor — "at least this many did not sell first time" —
-    and a floor built on uncertain matches is not a floor. It matters: on
-    2026-09-20 the figure ran 0.107 over every pair, 0.047 over pairs scoring
-    0.8 or better and 0.016 over 0.9, and a peer session's photo audit found
-    the long-gap OLX pairs showed no photo-set continuity at all. The chain
-    itself still uses every pair — there a missed re-listing reads as a sale
-    and flatters the market, so the cautious side is the inclusive one.
+    ``rb`` is published as a floor — "at least this many did not sell first
+    time" — and a floor built on uncertain matches is not a floor, so ``pairs``
+    has to come from ``repository.get_relist_events_df``, which lets through
+    only pairs that clear ``relist.is_same_car``. The chain and ``rb`` read the
+    same pairs.
     """
     if pairs is not None and not pairs.empty:
         listings = chain_relists(listings, pairs)
@@ -398,9 +390,7 @@ def build_liquidity(
     relisted = relisted or set()
     came_back = (df["olx_id"].astype(str).isin(relisted)
                  if relisted and "olx_id" in df.columns else None)
-    if "_conf" in df.columns:
-        back = (df["_hops"] > 1) & (df["_conf"] >= RB_MIN_SCORE)
-    elif "_hops" in df.columns:
+    if "_hops" in df.columns:
         back = df["_hops"] > 1
     else:
         back = came_back

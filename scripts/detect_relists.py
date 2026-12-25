@@ -3,7 +3,7 @@
 Reads the production listings table, builds the segment DoM context the
 matcher uses for its dynamic search window, scans every
 ``deactivation_reason='sold'`` row for a later listing of the same
-physical car, and stores accepted matches in ``relist_events``.
+physical car, and stores the best candidate in ``relist_events``.
 
 Idempotent — re-runs upsert into the (original_olx_id, relist_olx_id)
 unique constraint, so re-running after a threshold tweak refreshes
@@ -13,9 +13,9 @@ Run it like this:
 
     .venv/bin/python -m scripts.detect_relists [--threshold 0.65] [--dry-run]
 
-The output of this script is what feeds ``decision.calibrate_thresholds``
-via ``relist.build_outcomes_df`` — until this script has run there's no
-realised-P&L ground truth for the threshold grid-search to chew on.
+Photo fingerprints take part in the choice where both ads have them. What is
+stored is still a candidate; ``get_relist_events_df`` hands readers only the
+pairs ``relist.is_same_car`` accepts.
 """
 from __future__ import annotations
 
@@ -28,39 +28,30 @@ from src.analytics.relist import (
     DEFAULT_MATCH_THRESHOLD,
     compute_segment_dom_median,
     find_relists,
+    is_same_car,
 )
-from src.analytics.photo_match import load_photo_hashes, photo_overlap
+from src.analytics.photo_match import MIN_MATCHED_PHOTOS, load_photo_hashes
 from src.storage.database import get_session, init_db
 from src.storage.repository import get_listings_df, record_relist_events
 
 
-def annotate_photo_score(session, relist_df: pd.DataFrame) -> pd.DataFrame:
-    """Add ``photo_score`` to detected pairs: the share of the smaller gallery
-    the two ads have in common.
-
-    NaN where the pair could not be checked — one side has no stored
-    fingerprints, which is every pair from before the photo table existed. That
-    is deliberately not zero: "we did not look" and "the photographs disagree"
-    are different claims, and a threshold filter that conflates them silently
-    drops the entire history.
-    """
-    if relist_df.empty:
-        return relist_df
-    ids = set(relist_df["original_olx_id"]) | set(relist_df["relist_olx_id"])
-    hashes = load_photo_hashes(session, ids)
-    if not hashes:
-        relist_df["photo_score"] = float("nan")
-        return relist_df
-
-    def score(row):
-        a = hashes.get(row["original_olx_id"])
-        b = hashes.get(row["relist_olx_id"])
-        if not a or not b:
-            return float("nan")
-        return photo_overlap(a, b)[1]
-
-    relist_df["photo_score"] = relist_df.apply(score, axis=1)
-    return relist_df
+def evidence_counts(relist_df: pd.DataFrame) -> dict[str, int]:
+    """How many candidates each kind of evidence settled."""
+    photos = pd.to_numeric(relist_df["photo_matches"], errors="coerce")
+    accepted = pd.Series([
+        is_same_car(*values) for values in zip(
+            relist_df["photo_matches"], relist_df["match_score"],
+            relist_df["mileage_delta_km"], relist_df["original_price_eur"],
+            relist_df["relist_price_eur"])
+    ], index=relist_df.index, dtype=bool)
+    by_photo = photos >= MIN_MATCHED_PHOTOS
+    return {
+        "checked": int(photos.notna().sum()),
+        "confirmed_by_photo": int(by_photo.sum()),
+        "rejected_by_photo": int((photos == 0).sum()),
+        "accepted_on_text": int((accepted & ~by_photo).sum()),
+        "accepted": int(accepted.sum()),
+    }
 
 
 def main() -> int:
@@ -98,9 +89,15 @@ def main() -> int:
     dom_map = compute_segment_dom_median(listings_df)
     log.info("  %d segments with DoM data", len(dom_map))
 
+    unique = listings_df
+    if "duplicate_of" in unique.columns:
+        unique = unique[unique["duplicate_of"].isna()]
+    hashes = load_photo_hashes(session, unique["olx_id"].tolist())
+    log.info("  %d listings with photo fingerprints", len(hashes))
+
     log.info("Scanning for re-listings (threshold=%.2f)...", args.threshold)
     relist_df = find_relists(
-        listings_df, dom_map, threshold=args.threshold,
+        listings_df, dom_map, threshold=args.threshold, photo_hashes=hashes,
     )
 
     if relist_df.empty:
@@ -120,15 +117,19 @@ def main() -> int:
         median_pct,
     )
 
-    relist_df = annotate_photo_score(session, relist_df)
-    checked = relist_df["photo_score"].notna()
-    if checked.any():
-        log.info(
-            "Photo check: %d of %d pairs had fingerprints on both sides, "
-            "%d share at least one frame",
-            int(checked.sum()), len(relist_df),
-            int((relist_df["photo_score"].fillna(0) > 0).sum()),
-        )
+    counts = evidence_counts(relist_df)
+    log.info(
+        "Photo check: %d of %d pairs had comparable galleries, "
+        "%d confirmed, %d rejected",
+        counts["checked"], len(relist_df),
+        counts["confirmed_by_photo"], counts["rejected_by_photo"],
+    )
+    log.info(
+        "Same car: %d pairs accepted (%d on photos, %d on text), "
+        "%d candidates left out",
+        counts["accepted"], counts["confirmed_by_photo"],
+        counts["accepted_on_text"], len(relist_df) - counts["accepted"],
+    )
 
     top = relist_df.nlargest(min(10, len(relist_df)), "match_score")
     log.info("Top matches:")

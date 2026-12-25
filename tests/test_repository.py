@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 
 from src.models.listing import Listing, PriceSnapshot, MarketStats, UnmatchedListing
+from src.models.relist import RelistEvent
 from src.storage.repository import (
     upsert_listing,
     add_price_snapshot,
@@ -22,7 +23,9 @@ from src.storage.repository import (
     get_import_listings_df,
     retire_import_listings,
     get_listings_df,
+    get_relist_events_df,
     get_unmatched_df,
+    record_relist_events,
     upsert_import_listings,
     _utcnow,
 )
@@ -1122,3 +1125,45 @@ class TestImportListings:
         assert got["offer_type"] == "U"
         assert got["body_type"] == "Kleinwagen"
         assert got["image_url"].endswith("/720x540.webp")
+
+
+def _relist_candidate(original, relist, **kw):
+    return {"original_olx_id": original, "relist_olx_id": relist, "gap_days": 5.0,
+            "match_score": 0.9, "original_price_eur": 10_000.0,
+            "relist_price_eur": 9_500.0, "price_delta_eur": -500.0,
+            "price_delta_pct": -5.0, "mileage_delta_km": 100,
+            "photo_matches": None, "photo_score": None, **kw}
+
+
+class TestRelistEventsReader:
+    def _accepted(self, db_session, *rows):
+        record_relist_events(db_session, pd.DataFrame(list(rows)))
+        df = get_relist_events_df(db_session)
+        return set(df["original_olx_id"]) if not df.empty else set()
+
+    def test_only_pairs_that_are_one_car_reach_the_readers(self, db_session):
+        assert self._accepted(
+            db_session,
+            _relist_candidate("text", "t2"),
+            _relist_candidate("weak-text", "w2", match_score=0.7),
+            _relist_candidate("no-odometer", "n2", mileage_delta_km=None),
+            _relist_candidate("photo", "p2", match_score=0.55, mileage_delta_km=None,
+                              photo_matches=4, photo_score=0.8),
+            _relist_candidate("other-car", "o2", photo_matches=0, photo_score=0.0),
+        ) == {"text", "photo"}
+
+    def test_every_candidate_stays_in_the_table(self, db_session):
+        assert self._accepted(db_session, _relist_candidate("a", "b", match_score=0.7)) == set()
+        assert db_session.query(RelistEvent).count() == 1
+
+    def test_a_zero_share_from_before_the_frame_count_still_rejects(self, db_session):
+        assert self._accepted(
+            db_session, _relist_candidate("old-zero", "z2", photo_score=0.0),
+            _relist_candidate("old-share", "s2", photo_score=0.5)) == {"old-share"}
+
+    def test_a_run_without_fingerprints_keeps_the_stored_verdict(self, db_session):
+        assert self._accepted(
+            db_session, _relist_candidate("a", "b", photo_matches=0, photo_score=0.0)) == set()
+        assert self._accepted(db_session, _relist_candidate("a", "b")) == set()
+        assert self._accepted(
+            db_session, _relist_candidate("a", "b", photo_matches=3, photo_score=0.6)) == {"a"}

@@ -1432,10 +1432,10 @@ def record_relist_events(session: Session, events_df: pd.DataFrame) -> int:
     different threshold tunables can update an existing row without
     duplicating it. The detected_at timestamp is preserved on update.
 
-    ``photo_score`` is the exception to refreshing in place: a run that could
-    not check the photographs leaves whatever is stored alone, because NULL
-    there means "not checked" and must never be written over a real score by a
-    pass that simply had no fingerprints to look at.
+    ``photo_score`` and ``photo_matches`` are the exception to refreshing in
+    place: a run that could not check the photographs leaves whatever is stored
+    alone, because NULL there means "not checked" and must never be written
+    over a real score by a pass that simply had no fingerprints to look at.
     """
     if events_df is None or events_df.empty:
         return 0
@@ -1480,6 +1480,8 @@ def record_relist_events(session: Session, events_df: pd.DataFrame) -> int:
             )
             if pd.notna(row.get("photo_score")):
                 existing.photo_score = float(row["photo_score"])
+            if pd.notna(row.get("photo_matches")):
+                existing.photo_matches = int(row["photo_matches"])
             continue
 
         ev = RelistEvent(
@@ -1511,6 +1513,10 @@ def record_relist_events(session: Session, events_df: pd.DataFrame) -> int:
                 float(row["photo_score"])
                 if pd.notna(row.get("photo_score")) else None
             ),
+            photo_matches=(
+                int(row["photo_matches"])
+                if pd.notna(row.get("photo_matches")) else None
+            ),
         )
         session.add(ev)
         inserted += 1
@@ -1522,7 +1528,23 @@ def record_relist_events(session: Session, events_df: pd.DataFrame) -> int:
 
 
 def get_relist_events_df(session: Session) -> pd.DataFrame:
-    rows = session.query(RelistEvent).order_by(RelistEvent.detected_at.desc()).all()
+    """Re-listings of the same car, unconfirmed candidates left out.
+
+    The table keeps every candidate the matcher proposed; the bar in
+    ``relist.is_same_car`` is applied here, once, for every reader. Rows
+    checked before ``photo_matches`` existed still carry a ``photo_score`` of
+    zero, which already says the photographs disagree.
+    """
+    from src.analytics.relist import is_same_car
+
+    rows = []
+    for r in session.query(RelistEvent).order_by(RelistEvent.detected_at.desc()):
+        matches = r.photo_matches
+        if matches is None and r.photo_score == 0:
+            matches = 0
+        if is_same_car(matches, r.match_score, r.mileage_delta_km,
+                       r.original_price_eur, r.relist_price_eur):
+            rows.append(r)
     if not rows:
         return pd.DataFrame()
     return pd.DataFrame([{
@@ -1535,6 +1557,7 @@ def get_relist_events_df(session: Session) -> pd.DataFrame:
         "price_delta_eur": r.price_delta_eur,
         "price_delta_pct": r.price_delta_pct,
         "mileage_delta_km": r.mileage_delta_km,
+        "photo_matches": r.photo_matches,
         "detected_at": r.detected_at,
     } for r in rows])
 

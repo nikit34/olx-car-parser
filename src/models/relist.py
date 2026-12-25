@@ -5,12 +5,9 @@ Populated by ``scripts/detect_relists.py`` running the matcher in
 The unique constraint blocks duplicate inserts on re-runs of the
 detection job — re-runs update the score in place instead.
 
-Downstream consumer: ``decision.calibrate_thresholds`` via
-``relist.build_outcomes_df``, which converts these events into the
-``outcomes_df`` shape (olx_id / buy_price / sell_price / days_held /
-fees_eur) that the threshold grid-search expects. ``original_olx_id``
-is the buy-side listing — that's what a hypothetical flipper would
-have purchased.
+A row is a candidate, not a verdict: most best-text candidates are another
+car of the same model. ``repository.get_relist_events_df`` returns only the
+ones ``relist.is_same_car`` accepts, and every reader goes through it.
 """
 
 from sqlalchemy import (
@@ -42,6 +39,7 @@ class RelistEvent(Base):
     separately, or it silently drops every pair from before this column.
     """
     photo_score = Column(Float)
+    photo_matches = Column(Integer)
     detected_at = Column(DateTime, default=_utcnow)
 
     __table_args__ = (
