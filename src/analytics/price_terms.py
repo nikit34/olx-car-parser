@@ -68,6 +68,29 @@ _CONDITIONAL_PRICE = _rx(
     r"(?!\s*(?:acresce|soma|mais|\+))"
 )
 
+_REAL = r"(?:real|verdadeir[oa]|corr?ec?t[oa]|cert[oa]|oficial)"
+_LABELLED_PRICE = _rx(
+    r"\b(?:pre[çc]o|valor)(?P<label>(?:\s+(?:" + _REAL + r"|final|pedido|fixo|"
+    r"negoci[áa]vel|ajustado|[ée]|de\s+venda|para\s+venda(?:\s+r[áa]pida)?|"
+    r"d[oa]\s+(?:carro|carrinha|viatura|ve[ií]culo)))*)"
+    r"[\s:=\-–]*(?:€|eur\w*\.?)?\s*"
+    r"(?:" + _AMOUNT + r"(?!\s*(?:km|kms|quil[óo]m\w*|cv)\b)|(?<!\d)(?P<mil>\d{1,3})\s*(?:mil|k)\b"
+    r"(?!\s*(?:km|kms|quil[óo]m\w*)\b))"
+    r"(?:\s*(?:€|eur(?:os?)?\b))?"
+)
+_NEW_CAR = _rx(r"\bnov[oa]s?\b")
+_LISTED_PRICE_EXCUSE = _rx(
+    r"\b(?:olx|stand\s?virtual|site|plataforma)\s+n[ãa]o\s+(?:me\s+)?(?:deix\w+|permit\w+)\s+"
+    r"(?:(?:colocar|p[ôo]r|meter|inserir|publicar|anunciar)\s+)?"
+    r"(?:por\s+mais|(?:[oa]\s+)?(?:valor|pre[çc]o)|mais\s+(?:de|do\s+que))\b|"
+    r"\bn[ãa]o\s+(?:estava\s+|estou\s+|est[áa]\s+|consig\w+\s+|consegu\w+\s+|deix\w+\s+|"
+    r"permit\w+\s+|d[áa]\s+para\s+)+(?:a\s+)?(?:colocar|p[ôo]r|meter|inserir|publicar|anunciar)\s+"
+    r"(?:o\s+)?(?:valor|pre[çc]o)\s+" + _REAL + r"\b|"
+    r"\b(?:coloquei|pus|meti)\s+(?:esse|este|o)\s+(?:valor|pre[çc]o)\s+para\s+n[ãa]o\s+pagar\b"
+)
+_TEXT_PRICE_RATIO = 1.5
+_REAL_PRICE_RATIO = 1.1
+
 _RENTED = _rx(r"\balug\w+")
 _BATTERY = _rx(r"\bbater[ií]as?\b")
 
@@ -155,13 +178,38 @@ def _rented_battery(text: str, _price: float) -> str | None:
     return rented
 
 
+def _labelled_amount(match: re.Match) -> float:
+    if match.group("mil"):
+        return float(match.group("mil")) * 1000
+    return _amount(re.search(_AMOUNT, match.group(0)))
+
+
+def _higher_in_text(text: str, price: float) -> str | None:
+    stated = [(m, _labelled_amount(m)) for m in _LABELLED_PRICE.finditer(text)
+              if not _NEW_CAR.search(text[max(0, m.start() - 20):m.end() + 12])]
+    higher = [(m, amount) for m, amount in stated if amount >= price * _REAL_PRICE_RATIO]
+    excuse = _LISTED_PRICE_EXCUSE.search(text)
+    if excuse:
+        return higher[0][0].group(0) if higher else excuse.group(0)
+    for m, _ in higher:
+        if re.search(_REAL, m.group("label"), re.IGNORECASE):
+            return m.group(0)
+    if any(_is_asking(amount, price) for _, amount in stated):
+        return None
+    for m, amount in higher:
+        if amount >= price * _TEXT_PRICE_RATIO:
+            return m.group(0)
+    return None
+
+
 def incomplete_price(title, description, price) -> tuple[str, str] | None:
     text = re.sub(r"\s+", " ", f"{_clean(title)} {_clean(description)}").strip()
     if not text or not price or price <= 0:
         return None
     price = float(price)
     checks = (("loan", _loan_left), ("vat", _net_of_vat),
-              ("tradein", _needs_trade_in), ("battery", _rented_battery))
+              ("tradein", _needs_trade_in), ("battery", _rented_battery),
+              ("listed", _higher_in_text))
     for kind, check in checks:
         phrase = check(text, price)
         if phrase:

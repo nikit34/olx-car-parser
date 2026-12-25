@@ -842,6 +842,8 @@ const PRICE_GAPS = {
                text: () => "Este preço só vale para quem compra com financiamento. Pergunta o preço a pronto antes de comparar com o intervalo justo." },
   battery: { short: "falta o aluguer da bateria", lbl: "bateria alugada",
              text: () => "A bateria é alugada, por isso ao preço do carro soma-se uma mensalidade. Pergunta o valor antes de comparar com o intervalo justo." },
+  listed: { short: "o vendedor pede mais", lbl: "preço maior no texto", tag: "PREÇO DIFERENTE NO TEXTO",
+            text: () => "O preço indicado no anúncio não é o que o vendedor pede no texto. Confirma o valor com ele antes de comparar com o intervalo justo." },
 };
 
 export function priceGap(rec) {
@@ -1930,7 +1932,7 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, comp
     }
     const gap = priceGap(rec);
     if (gap && vc !== rd) {
-      tag = "⚠️ PREÇO INCOMPLETO"; vc = amber;
+      tag = `⚠️ ${gap.tag || "PREÇO INCOMPLETO"}`; vc = amber;
       line = gap.short;
     }
     const isvR = ISV_RANGE[isvTier(price)] || "";

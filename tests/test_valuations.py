@@ -119,6 +119,7 @@ class TestIncompletePrice:
         ("Preço 11000€ Posso aceitar 9000€ mas com retoma", "tradein", "mas com retoma"),
         ("Preço válido para financiamento", "financing", "preço válido para financiamento"),
         ("Bateria alugada à Renault", "battery", "alugada"),
+        ("Valor: 13000€ (o olx não deixa colocar o valor real)", "listed", "valor: 13000€"),
     ])
     def test_the_condition_travels_with_the_car(self, description, kind, quote):
         car = self._car(description=description)

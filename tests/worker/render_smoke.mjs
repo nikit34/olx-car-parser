@@ -1292,10 +1292,12 @@ check("a price that leaves something out is not called a bargain", () => {
   assert(full.includes("ABAIXO DO MERCADO") && !full.includes("PREÇO INCOMPLETO"),
     "a listing with a full price lost its verdict");
   const says = { loan: "crédito por pagar", vat: "soma-se o IVA", tradein: "sem retoma",
-                 financing: "preço a pronto", battery: "mensalidade", other: "Confirma o total" };
+                 financing: "preço a pronto", battery: "mensalidade", other: "Confirma o total",
+                 listed: "não é o que o vendedor pede" };
   for (const [pc, words] of Object.entries(says)) {
     const out = call({ ...base, pc, pq: "frase do <vendedor>" });
-    assert(out.includes("PREÇO INCOMPLETO"), `${pc}: the verdict does not say the price is incomplete`);
+    assert(out.includes(pc === "listed" ? "PREÇO DIFERENTE NO TEXTO" : "PREÇO INCOMPLETO"),
+      `${pc}: the verdict does not say the price is incomplete`);
     assert(!out.includes("ABAIXO DO MERCADO") && !out.includes("poupas €"), `${pc}: still sold as a saving`);
     assert(out.includes(words), `${pc}: the page does not say what is missing`);
     assert(out.includes("«frase do &lt;vendedor&gt;»"), `${pc}: the seller's words are not quoted safely`);

@@ -34,6 +34,17 @@ INCOMPLETE = [
     (5000, "peço o valor de 5000€ e a pessoa que comprar assume o restante das prestações"),
     (2500, "Viatura com crédito, valor do anúncio para transferência do crédito, podemos "
            "negociar valor para entregar quitado"),
+    (6999, "Valor: 13000€ (o olx não deixa colocar o valor real no anúncio. Mas deixo logo "
+           "visível no início da descrição)"),
+    (8000, "Valor real de venda do Carro - 13000€ Aceito troca por Elétrico"),
+    (11000, "Valor real: 13.000€"),
+    (7000, "Valor oficial: 10mil (OLX não deixa por mais)"),
+    (7000, "valor dez mil e quinhentos euros ,valor de sete mil pois não estava conseguindo "
+           "publicar o valor real"),
+    (5000, "O valor do carro é 8.500€, coloquei esse valor para não pagar o anúncio"),
+    (5000, "Preço do Carro: 29.000 € O standvirtual está a apresentar um erro"),
+    (6999, "Valor : 29999,00 euros Não faço retomas"),
+    (5999, "PREÇO AJUSTADO PARA VENDA RÁPIDA 12.500 !! BMW 116d nacional"),
 ]
 
 COMPLETE = [
@@ -76,6 +87,17 @@ COMPLETE = [
             "assumir as prestações restantes. Valor global aproximado: 12.000 €"),
     (14100, "POSSIBILIDADE DE REPASSE DO CRÉDITO! Uma excelente alternativa para quem pretende "
             "adquirir o veículo através da transferência do financiamento"),
+    (1950, "Localização: Alfena / Valongo Preço: 2.400 € (Negociável)"),
+    (19000, "Condições de Venda: Valor: 24.900€ Não tenho interesse em trocas"),
+    (34800, "PREÇO: 34.800 € Valor novo: 78 000 euros"),
+    (19000, "Preço em novo cerca de 47.000€"),
+    (89950, "PVP 137.000€ * Versao M Competition"),
+    (55000, "fatura de compra original no valor de 165.243,78 euros"),
+    (26500, "seguro contra todos os riscos com valor assegurado de 39.000€"),
+    (12400, "Preço fixo 72.710kms 230kms autonomia"),
+    (7500, "Preço: 12.000€ Preço final: 7.500€"),
+    (17800, "Apenas a preços de revenda, baixos em relação ao valor real! Avaliadas"),
+    (7500, "não aceito propostas ridículas, pois sei o valor real do carro"),
 ]
 
 
@@ -111,6 +133,7 @@ def test_incomplete_price_never_reaches_the_deals(
     listings = pd.DataFrame([
         _golf("full-price", 7000, "Bom estado, aceito retoma"),
         _golf("plus-loan", 7000, "7000 euros + crédito associado no valor de 5.890 euros"),
+        _golf("listed-low", 7000, "Valor: 13000€ (o olx não deixa colocar o valor real)"),
         _golf("comp-1", 12000, mileage=160000),
         _golf("comp-2", 14000, year=2016, mileage=110000),
         _golf("comp-3", 15000, year=2017, mileage=90000),
@@ -124,3 +147,4 @@ def test_incomplete_price_never_reaches_the_deals(
     found = set(signals["olx_id"]) if not signals.empty else set()
     assert "full-price" in found
     assert "plus-loan" not in found
+    assert "listed-low" not in found
