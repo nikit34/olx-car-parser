@@ -27,6 +27,13 @@ INCOMPLETE = [
     (30500, "Preço válido para financiamento na Motorpor"),
     (8500, "71.000KM. Bateria Alugada. Valor EUR 8500"),
     (7200, "Regime da bateria: Aluguer (mensalidade Renault)"),
+    (7900, "Bateria própria de 40KWH. Veículo com bateria em aluguer com contrato direto "
+           "com a RCI, por 99 euros/mês"),
+    (19000, "Valor sem IVA: 19.000 € * IVA (23%): 4.370 €"),
+    (34500, "Preço: 42.435€ com IVA incluído. Para empresas: 34.500€ + IVA"),
+    (5000, "peço o valor de 5000€ e a pessoa que comprar assume o restante das prestações"),
+    (2500, "Viatura com crédito, valor do anúncio para transferência do crédito, podemos "
+           "negociar valor para entregar quitado"),
 ]
 
 COMPLETE = [
@@ -55,6 +62,20 @@ COMPLETE = [
     (9900, "Renault Zoe com bateria própria, sem aluguer"),
     (9900, "a bateria é do carro, não há aluguer"),
     (17800, "chave na mão, aviso de cedência de passagem"),
+    (23370, "Preço: 23.379 € * Valor sem IVA: 19.000 € * IVA (23%): 4.370 €"),
+    (25500, "25.500 € - IVA incluído Preço sem IVA: 20.731,71 € + IVA a 23%: 4.768,29 €"),
+    (28600, "Preço com IVA: 28.500 € - Preço sem IVA: 23.170,73 €"),
+    (25900, "PREÇO: 25.900€ (IVA incluído) - Valor sem IVA: 21.056,91€"),
+    (6500, "Com baterias próprias livre de aluguer"),
+    (14000, "bateria incluída na propriedade (não é aluguer/leasing de bateria, ponto "
+            "importante neste modelo, onde muitas unidades têm a bateria alugada à parte)"),
+    (16800, "crédito associado, com um valor em dívida de aproximadamente 15.000€, que será "
+            "liquidado no ato da venda. O valor pedido é de 16.800€. O processo de "
+            "amortização/transferência do financiamento será feito de forma transparente"),
+    (11999, "Valor de entrada: 1.000 € - Financiamento em aberto: 11.000 €. O comprador deverá "
+            "assumir as prestações restantes. Valor global aproximado: 12.000 €"),
+    (14100, "POSSIBILIDADE DE REPASSE DO CRÉDITO! Uma excelente alternativa para quem pretende "
+            "adquirir o veículo através da transferência do financiamento"),
 ]
 
 
