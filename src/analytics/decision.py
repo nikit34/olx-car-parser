@@ -33,6 +33,7 @@ import pandas as pd
 # (scripts/build_stlite_bundle.py walks only top-level imports) pulls
 # condition_signal.py into the browser bundle. It has no heavy deps (re only).
 from src.analytics.condition_signal import fault_cost_from_flag, minor_fault_cost
+from src.analytics.price_model import _build_sold_target_adjustment
 
 
 # Public types --------------------------------------------------------------
@@ -81,7 +82,8 @@ class DecisionContext:
     """Δ% of segment median ask between first and last tercile of a 90d window."""
 
     calibration_resid_pct: Mapping[tuple, float] = field(default_factory=dict)
-    """Median (sold_ask − predicted) / predicted × 100 per segment."""
+    """Median (sale price − predicted) / predicted × 100 per segment, where the
+    sale price is what the price model was trained on: see ``_sale_prices``."""
 
     seg_mileage_p90: Mapping[tuple, float] = field(default_factory=dict)
     """90th-percentile odometer of the segment's comps. A listing whose
@@ -139,6 +141,24 @@ def _dom_curves(df: pd.DataFrame, relisted: set[str] | None,
 
     for key, rec in dom_by_segment(df, relisted=relisted, pairs=pairs).items():
         yield _segkey(*key), rec["md"], rec["f21"]
+
+
+def _sale_prices(sold: pd.DataFrame, relisted: set[str] | None,
+                 pairs: pd.DataFrame | None) -> pd.Series:
+    """What each sold listing is assumed to have fetched, NaN when it did not sell.
+
+    The price model never learns the last asking price of a sold car. It learns
+    that price less a haggling discount that grows with the days on market, and
+    it skips cars that came back under a new id. Its predictions therefore sit
+    below the asking prices on purpose, and measuring them against the raw last
+    ask reads the discount as an error and hands it back to every valuation.
+    """
+    back = set(relisted or ())
+    if pairs is not None and "original_olx_id" in pairs.columns:
+        back |= set(pairs["original_olx_id"].dropna())
+    multiplier, weight = _build_sold_target_adjustment(
+        sold.assign(was_relisted=sold["olx_id"].isin(back)))
+    return (sold["price_eur"] * multiplier).where(weight > 0)
 
 
 def build_context(
@@ -201,9 +221,10 @@ def build_context(
     if predicted_lookup and not sold.empty:
         sold = sold.copy()
         sold["__pred"] = sold["olx_id"].map(predicted_lookup)
-        cal = sold[(sold["__pred"].notna()) & (sold["__pred"] > 0) & (sold["price_eur"] > 0)].copy()
+        sold["__paid"] = _sale_prices(sold, relisted, pairs)
+        cal = sold[(sold["__pred"].notna()) & (sold["__pred"] > 0) & (sold["__paid"] > 0)].copy()
         if not cal.empty:
-            cal["__resid_pct"] = (cal["price_eur"] - cal["__pred"]) / cal["__pred"] * 100
+            cal["__resid_pct"] = (cal["__paid"] - cal["__pred"]) / cal["__pred"] * 100
             grouped = cal.groupby(["brand", "model", "generation"], dropna=False)
             for (b, m, g), grp in grouped:
                 if len(grp) >= 3:

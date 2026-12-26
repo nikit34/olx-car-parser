@@ -431,6 +431,54 @@ def test_build_context_leaves_a_thin_segment_without_dom():
     assert ctx.dom_fast_share == {}
 
 
+_GOLF = ("Volkswagen", "Golf", "Mk7")
+
+
+def _sold_at(rows, price):
+    return [{**r, "price_eur": price} for r in rows]
+
+
+@pytest.mark.parametrize("days, discount", [(7, 1.00), (40, 0.94), (120, 0.91), (300, 0.88)])
+def test_calibration_compares_with_the_price_the_model_was_trained_on(days, discount):
+    listings = pd.DataFrame(_sold_at(_dom_rows(9, days=days), 10_000.0))
+    lookup = dict.fromkeys(listings["olx_id"], 10_000.0 * discount)
+    ctx = build_context(listings, pd.DataFrame(), predicted_lookup=lookup)
+    assert ctx.calibration_resid_pct[_GOLF] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_calibration_still_reports_a_model_that_misses_the_segment():
+    listings = pd.DataFrame(_sold_at(_dom_rows(9, days=40), 10_000.0))
+    lookup = dict.fromkeys(listings["olx_id"], 9_400.0 / 0.8)
+    ctx = build_context(listings, pd.DataFrame(), predicted_lookup=lookup)
+    assert ctx.calibration_resid_pct[_GOLF] == pytest.approx(-20.0, abs=1e-6)
+
+
+@pytest.mark.parametrize("how", ["pairs", "relisted"])
+def test_calibration_leaves_out_cars_that_came_back(how):
+    listings = pd.DataFrame(
+        _sold_at(_dom_rows(5, days=7), 10_000.0)
+        + _sold_at(_dom_rows(9, days=7, start=50), 20_000.0)
+    )
+    back = {f"s{i}" for i in range(50, 59)}
+    lookup = dict.fromkeys(listings["olx_id"], 10_000.0)
+    if how == "pairs":
+        ids = sorted(back)
+        kw = {"pairs": pd.DataFrame({
+            "original_olx_id": ids, "relist_olx_id": [f"n{i}" for i in ids]})}
+    else:
+        kw = {"relisted": back}
+    ctx = build_context(listings, pd.DataFrame(), predicted_lookup=lookup, **kw)
+    assert ctx.calibration_resid_pct[_GOLF] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_build_context_does_not_touch_the_listing_prices():
+    listings = pd.DataFrame(_sold_at(_dom_rows(9, days=40), 10_000.0))
+    before = listings.copy(deep=True)
+    build_context(listings, pd.DataFrame(),
+                  predicted_lookup=dict.fromkeys(listings["olx_id"], 9_400.0))
+    pd.testing.assert_frame_equal(listings, before)
+
+
 # ---- Cheap-tail value-trust guard + condition NLP (2026-06-25 audit) -------
 
 import src.analytics.decision as _decision_mod  # noqa: E402
