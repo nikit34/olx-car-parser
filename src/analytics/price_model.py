@@ -1873,6 +1873,77 @@ def artifact_paths(country: str | None = None) -> dict[str, Path]:
     }
 
 
+_OOF_AVERAGE_RUNS = 8
+_OOF_HISTORY_MAX_AGE_HOURS = 7 * 24
+_OOF_IDENTITY_NUMERIC = ("year", "mileage_km", "engine_cc", "horsepower")
+_OOF_IDENTITY_TEXT = (
+    "brand", "model", "fuel_type", "transmission", "generation",
+    "sub_model", "trim_level",
+)
+
+OofPreds = dict[str, tuple[float, float, float]]
+OofState = dict[str, tuple[int, int]]
+
+
+def _oof_identity(listings_df: pd.DataFrame) -> dict[str, int]:
+    parts: dict[str, np.ndarray] = {}
+    for col in _OOF_IDENTITY_NUMERIC:
+        if col in listings_df.columns:
+            parts[col] = pd.to_numeric(listings_df[col], errors="coerce").to_numpy(
+                dtype=float, na_value=np.nan)
+    for col in _OOF_IDENTITY_TEXT:
+        if col in listings_df.columns:
+            text = listings_df[col]
+            parts[col] = np.where(text.isna(), "", text.astype(str)).astype(object)
+    hashes = pd.util.hash_pandas_object(pd.DataFrame(parts), index=False)
+    return dict(zip(listings_df["olx_id"].astype(str), hashes.tolist()))
+
+
+def load_oof_history(country: str | None = None) -> tuple[OofPreds, OofState]:
+    model_path = artifact_paths(country)["model"]
+    if not model_path.exists():
+        return {}, {}
+    if (time.time() - model_path.stat().st_mtime) / 3600 > _OOF_HISTORY_MAX_AGE_HOURS:
+        return {}, {}
+    try:
+        bundle = joblib.load(model_path)
+        if bundle.get("schema_version") != _SCHEMA_VERSION:
+            return {}, {}
+        if bundle.get("feature_names") != list(_ALL_FEATURES):
+            return {}, {}
+        return bundle.get("oof_preds") or {}, bundle.get("oof_state") or {}
+    except Exception:
+        return {}, {}
+
+
+def average_oof_preds(
+    oof_preds: OofPreds,
+    listings_df: pd.DataFrame,
+    history: tuple[OofPreds, OofState],
+) -> tuple[OofPreds, OofState]:
+    if not oof_preds:
+        return {}, {}
+    past_preds, past_state = history
+    identity = _oof_identity(listings_df)
+    ids = list(oof_preds)
+    cars = [identity[oid] for oid in ids]
+    past = [past_state.get(oid, (1, car)) for oid, car in zip(ids, cars)]
+    unseen = (np.nan, np.nan, np.nan)
+    now = np.array([oof_preds[oid] for oid in ids], dtype=float)
+    before = np.array([past_preds.get(oid, unseen) for oid in ids], dtype=float)
+    known = ~np.isnan(before).any(axis=1) & np.array(
+        [past_car == car for (_, past_car), car in zip(past, cars)])
+    runs = np.where(
+        known, np.minimum([n + 1 for n, _ in past], _OOF_AVERAGE_RUNS), 1)
+    log_before, log_now = np.log1p(before), np.log1p(now)
+    mean = np.expm1(log_before + (log_now - log_before) / runs[:, None])
+    bands = np.where(known[:, None], mean, now).tolist()
+    return (
+        {oid: tuple(band) for oid, band in zip(ids, bands)},
+        dict(zip(ids, zip(runs.tolist(), cars))),
+    )
+
+
 def save_model(
     models: dict[str, lgb.LGBMRegressor],
     cat_maps: dict[str, dict[str, int]],
@@ -1881,6 +1952,7 @@ def save_model(
     median_calibrator: IsotonicRegression | None = None,
     uncertainty_bundle: tuple[lgb.LGBMRegressor, float] | None = None,
     country: str | None = None,
+    oof_state: OofState | None = None,
 ) -> None:
     """Save trained model bundle to disk and append metrics to history.
 
@@ -1896,6 +1968,7 @@ def save_model(
         "cat_maps": cat_maps,
         "metrics": metrics,
         "oof_preds": oof_preds or {},
+        "oof_state": oof_state or {},
         "median_calibrator": median_calibrator,
         "uncertainty_bundle": uncertainty_bundle,
         "saved_at": datetime.now(timezone.utc).isoformat(),

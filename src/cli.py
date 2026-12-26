@@ -1488,6 +1488,7 @@ def train_model(
     from src.analytics.computed_columns import enrich_listings
     from src.analytics.turnover import compute_turnover_stats
     from src.analytics.price_model import (
+        average_oof_preds, load_oof_history,
         train_price_model, save_model, save_importance,
         save_grouped_importance, save_shap_importance,
     )
@@ -1535,11 +1536,19 @@ def train_model(
         models, cat_maps, metrics, oof_preds, calibrator, uncertainty,
         importance_df, grouped_importance_df, shap_importance_df,
     ) = result
+    oof_preds, oof_state = average_oof_preds(oof_preds, active, load_oof_history())
+    run_counts = [runs for runs, _car in oof_state.values()]
+    console.print(
+        f"Fair prices averaged with earlier runs for "
+        f"{sum(r > 1 for r in run_counts)} of {len(run_counts)} listings "
+        f"(up to {max(run_counts, default=0)} runs)"
+    )
     save_model(
         models, cat_maps, metrics,
         oof_preds=oof_preds,
         median_calibrator=calibrator,
         uncertainty_bundle=uncertainty,
+        oof_state=oof_state,
     )
 
     # All three importance frames are CV-honest — computed on val folds
