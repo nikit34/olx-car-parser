@@ -10,11 +10,14 @@ covered for it.
 
 from __future__ import annotations
 
+import hashlib
 import json
 
 from sqlalchemy import create_engine, text
 
 from tests.conftest import reset_module_engine_cache
+
+PINNED_SCHEMA = (10, "3737e7db2604")
 
 
 def _table_columns(url: str, table: str) -> set[str]:
@@ -105,6 +108,8 @@ def test_stored_relist_pairs_gain_the_frame_count(fresh_schema):
     engine = create_engine(fresh_schema)
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE relist_events DROP COLUMN photo_matches"))
+        conn.execute(text("CREATE TABLE _schema_meta (version INTEGER NOT NULL)"))
+        conn.execute(text("INSERT INTO _schema_meta VALUES (9)"))
         conn.execute(text(
             "INSERT INTO relist_events (original_olx_id, relist_olx_id, gap_days, "
             "match_score, photo_score) VALUES ('a', 'b', 3, 0.7, 0.5)"))
@@ -120,6 +125,23 @@ def test_stored_relist_pairs_gain_the_frame_count(fresh_schema):
         assert conn.execute(text(
             "SELECT photo_score, photo_matches FROM relist_events")).one() == (0.5, None)
     engine.dispose()
+
+
+def test_a_new_column_comes_with_a_new_schema_version():
+    """``init_db`` skips every ALTER once the stored version is current, so a
+    column added without raising ``_SCHEMA_VERSION`` never reaches a live
+    database, while every test that starts from an unversioned one passes.
+    When this fails, raise the version and pin the new pair here."""
+    from src.models.listing import Base
+    import src.models.portfolio  # noqa: F401
+    import src.models.relist  # noqa: F401
+    import src.models.seller  # noqa: F401
+    from src.storage.database import _SCHEMA_VERSION
+
+    migrated = ("listings", "relist_events", "sellers", "unmatched_listings")
+    names = [f"{t}.{c}" for t in migrated for c in sorted(Base.metadata.tables[t].columns.keys())]
+    digest = hashlib.sha256("\n".join(names).encode()).hexdigest()[:12]
+    assert (_SCHEMA_VERSION, digest) == PINNED_SCHEMA
 
 
 def test_partial_v3_db_gets_new_seller_columns(fresh_schema):

@@ -185,7 +185,7 @@ def _merge_import_listings(conn, batch: int = 2000) -> int:
     return moved
 
 
-_SCHEMA_VERSION = 9  # bump when _migrate_columns or _dead_json_keys changes
+_SCHEMA_VERSION = 10  # bump when _migrate_columns or _dead_json_keys changes
 
 
 def _read_schema_version(conn) -> int:
