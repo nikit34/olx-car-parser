@@ -345,7 +345,7 @@ jobs:
         # flaky OLX day from failing the run either way.
         #
         # Must run before train-model so seller_listings_count_90d /
-        # seller_pseudoprivate / seller_cars_count are populated when the
+        # seller_is_business / seller_cars_count are populated when the
         # price model rebuilds.
         if: ${{ !cancelled() }}
         env:

@@ -1451,15 +1451,6 @@ def compute_signals(
                 and pd.notna(listing.get("flipper_confidence"))
                 else None
             ),
-            # Surface the underlying seller-pseudoprivate flag too — the
-            # alert formatter and dashboard tag-row already read it from
-            # the listings DataFrame, but signal consumers (decide,
-            # ranker) need it at the per-row level too.
-            "seller_pseudoprivate": (
-                bool(listing.get("seller_pseudoprivate"))
-                if pd.notna(listing.get("seller_pseudoprivate"))
-                else None
-            ),
             "seller_listings_count_90d": (
                 int(listing["seller_listings_count_90d"])
                 if "seller_listings_count_90d" in listing.index

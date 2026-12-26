@@ -52,20 +52,17 @@ class TestSellerColumnsInListingsDf:
             "seller_pets_hobby_count", "seller_services_jobs_count",
             "seller_social_account_type", "seller_has_user_photo",
             "seller_position_lat", "seller_position_lon",
-            "seller_account_age_days", "seller_pseudoprivate",
+            "seller_account_age_days",
         ]:
             assert col in df.columns, f"missing seller column: {col}"
         row = df.iloc[0]
         assert row["seller_is_business"] is None
-        assert row["seller_pseudoprivate"] is None
 
     def test_seller_cols_filled_after_join(
         self, db_session, sample_listing_data,
     ):
         """When the listing's seller_uuid resolves to a sellers row, the
-        flattened columns mirror the seller's snapshot and the derived
-        ``seller_pseudoprivate`` flag fires for is_business=True listings
-        whose trader-title still says 'Utilizador'."""
+        flattened columns mirror the seller's snapshot."""
         from src.models.seller import Seller
         seller = Seller(
             uuid="u-1",
@@ -99,8 +96,6 @@ class TestSellerColumnsInListingsDf:
         assert row["seller_cars_count"] == 8
         assert row["seller_distinct_car_brands"] == 7
         assert row["seller_family_lifestyle_count"] == 1
-        # is_business=True + trader-title=Utilizador → pseudoprivate fires.
-        assert bool(row["seller_pseudoprivate"]) is True
         assert row["seller_account_age_days"] >= 365 * 8
 
     def test_seller_listings_count_90d_aggregates_recent_rotation(
@@ -149,25 +144,6 @@ class TestSellerColumnsInListingsDf:
         # output); only the OLD one's first_seen_at is outside the 90d
         # window, so the GROUP BY should yield count=1 for both rows.
         assert (df["seller_listings_count_90d"] == 1).all()
-
-    def test_pseudoprivate_false_for_business_advertising_as_business(
-        self, db_session, sample_listing_data,
-    ):
-        """A business that ALSO advertises as 'Empresa' isn't pseudo-
-        private — the disagreement signal needs both is_business=True
-        and the listing claiming to be a private user."""
-        from src.models.seller import Seller
-        db_session.add(Seller(
-            uuid="u-2", profile_url="x", is_business=True,
-            profile_fetched_at=datetime.utcnow(),
-        ))
-        db_session.commit()
-        upsert_listing(db_session, {**sample_listing_data,
-                                    "seller_uuid": "u-2",
-                                    "seller_displayed_as": "Empresa"})
-        row = get_listings_df(db_session).iloc[0]
-        assert bool(row["seller_is_business"]) is True
-        assert bool(row["seller_pseudoprivate"]) is False
 
 
 class TestUpsertListing:

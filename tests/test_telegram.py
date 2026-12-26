@@ -71,7 +71,7 @@ class TestFormatDeal:
 class TestSellerWarnings:
     """The seller_* fields default to None on rows whose backfill
     hasn't run yet; the alert formatter must stay silent on those.
-    Definitive flags (pseudoprivate, parts-as-private) only fire when
+    Definitive flags (business account, parts-as-private) only fire when
     the underlying booleans/counts are unambiguously set."""
 
     def _base(self, **extra):
@@ -82,20 +82,22 @@ class TestSellerWarnings:
             **extra,
         }
 
-    def test_pseudoprivate_warning_fires(self):
-        msg = _format_deal(self._base(seller_pseudoprivate=True))
-        assert "псевдочастник" in msg
+    def test_business_account_is_named(self):
+        msg = _format_deal(self._base(seller_is_business=True))
+        assert "бизнес-аккаунт" in msg
+        assert "псевдочастник" not in msg
         assert "Продавец" in msg
 
-    def test_pseudoprivate_silent_when_false(self):
-        msg = _format_deal(self._base(seller_pseudoprivate=False))
-        assert "псевдочастник" not in msg
+    def test_business_account_silent_for_private_seller(self):
+        msg = _format_deal(self._base(seller_is_business=False))
+        assert "бизнес-аккаунт" not in msg
 
-    def test_pseudoprivate_silent_when_unknown(self):
+    @pytest.mark.parametrize("unknown", [None, float("nan")])
+    def test_business_account_silent_when_unknown(self, unknown):
         # Backfill hasn't filled this listing's seller yet — must NOT
         # fire (we never want spurious flags before data exists).
-        msg = _format_deal(self._base(seller_pseudoprivate=None))
-        assert "псевдочастник" not in msg
+        msg = _format_deal(self._base(seller_is_business=unknown))
+        assert "бизнес-аккаунт" not in msg
 
     def test_parts_warning_fires_for_private_seller_with_parts(self):
         msg = _format_deal(self._base(

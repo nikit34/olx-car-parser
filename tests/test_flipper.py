@@ -26,7 +26,7 @@ def _all_strong_signals() -> dict:
     return {
         "seller_listings_count_90d": 5,     # → 1.0 (post-recalibration)
         "seller_cars_count": 5,              # → 1.0
-        "seller_pseudoprivate": True,        # → 1.0
+        "seller_is_business": True,          # → 1.0
         "plate_obscured": True,              # → 1.0
     }
 
@@ -36,7 +36,7 @@ def _all_clean_signals() -> dict:
     return {
         "seller_listings_count_90d": 1,     # → 0.0
         "seller_cars_count": 1,              # → 0.0
-        "seller_pseudoprivate": False,       # → 0.0
+        "seller_is_business": False,         # → 0.0
         "plate_obscured": False,             # → 0.0
     }
 
@@ -49,7 +49,7 @@ class TestScoreListingPrimitives:
         # All four primitives contributed.
         assert set(bd.contributions) == {
             "seller_listings_count_90d", "seller_cars_count",
-            "seller_pseudoprivate", "plate_obscured",
+            "seller_is_business", "plate_obscured",
         }
 
     def test_all_clean_signals_score_zero(self):
@@ -75,10 +75,9 @@ class TestScoreListingPrimitives:
         """Two primitives missing → composite normalises over the two
         available ones. Score is the weighted mean over what's present,
         confidence reflects the sum of those weights."""
-        # Only listings_90d (0.15) and pseudoprivate (0.35) present.
         bd = score_listing({
             "seller_listings_count_90d": 5,   # → 1.0
-            "seller_pseudoprivate": False,    # → 0.0
+            "seller_is_business": False,      # → 0.0
         })
         expected = (1.0 * 0.15 + 0.0 * 0.35) / (0.15 + 0.35)
         assert bd.score == pytest.approx(expected)
@@ -118,11 +117,11 @@ class TestScoreListingPrimitives:
         """Dashboard tooltip needs (raw, mapped, weight) per primitive."""
         bd = score_listing({
             "seller_listings_count_90d": 5,
-            "seller_pseudoprivate": True,
+            "seller_is_business": True,
         })
         c = bd.contributions
         assert c["seller_listings_count_90d"] == (5.0, 1.0, 0.15)
-        assert c["seller_pseudoprivate"] == (1.0, 1.0, 0.35)
+        assert c["seller_is_business"] == (1.0, 1.0, 0.35)
         assert "seller_cars_count" not in c
 
     def test_handles_nan_pandas_inputs(self):
@@ -131,7 +130,7 @@ class TestScoreListingPrimitives:
         bd = score_listing({
             "seller_listings_count_90d": float("nan"),
             "seller_cars_count": float("nan"),
-            "seller_pseudoprivate": False,    # → 0.0
+            "seller_is_business": False,      # → 0.0
             "plate_obscured": True,            # → 1.0
         })
         # Only the two non-NaN primitives count.
@@ -160,7 +159,7 @@ class TestComputeFlipperScoreDataFrame:
         df = pd.DataFrame([{
             "seller_listings_count_90d": float("nan"),
             "seller_cars_count": float("nan"),
-            "seller_pseudoprivate": None,
+            "seller_is_business": None,
             "plate_obscured": None,
         }])
         out = compute_flipper_score(df)

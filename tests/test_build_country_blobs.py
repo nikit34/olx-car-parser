@@ -62,7 +62,7 @@ def _row(i: int, brand: str, model: str, year: int, price: float, now: pd.Timest
         "deactivated_at": None, "deactivation_reason": None,
         "seller_uuid": None, "seller_displayed_as": None, "seller_profile_url": None,
         "seller_listings_count_90d": None,
-        **_seller_columns_for(None, None),
+        **_seller_columns_for(None),
         "country": "DE", "external_id": external_id,
         "image_url": ("https://prod.pictures.autoscout24.net/listing-images/"
                       f"{external_id}/720x540.webp"),

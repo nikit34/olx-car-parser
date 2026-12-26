@@ -7,13 +7,12 @@ re-deriving the same heuristics. Boundaries follow the design discussion
 of 2026-05-10:
 
     genuine_private    is_business=False AND cars_count<=2 AND
-                       listings_count_90d<=2 AND NOT pseudoprivate
+                       listings_count_90d<=2
                        (one-car-for-sale individual, the canonical case)
 
-    pseudo_private     pseudoprivate=True OR (private account with
-                       cars_count>=3 OR listings_count_90d>=3) — the
-                       account behaves like a reseller while presenting
-                       as Particular
+    pseudo_private     is_business=False AND (cars_count>=3 OR
+                       listings_count_90d>=3) — a private account
+                       that behaves like a reseller
 
     specialist_dealer  is_business=True AND distinct_brands<=2 — a
                        brand-focused trader (single-marque used-car shop,
@@ -95,22 +94,14 @@ def classify_seller_segment(row: pd.Series | dict) -> str:
 
     ``row`` may be a Series or plain dict; missing keys are treated as
     None. The segment label is one of ``SEGMENTS`` — never raises.
-
-    Decision order matters: ``pseudoprivate`` short-circuits before any
-    cars_count check, because the JSON-vs-presentation contradiction is
-    the single highest-confidence reseller signal we have.
     """
     is_biz = _coerce_bool(row.get("seller_is_business"))
     if is_biz is None:
         return SEGMENT_UNKNOWN
 
-    pseudoprivate = bool(_coerce_bool(row.get("seller_pseudoprivate")))
     cars = _coerce_int(row.get("seller_cars_count"))
     distinct = _coerce_int(row.get("seller_distinct_car_brands"))
     rot90 = _coerce_int(row.get("seller_listings_count_90d"))
-
-    if pseudoprivate:
-        return SEGMENT_PSEUDO_PRIVATE
 
     if not is_biz:
         # Truly private side. NULL counts default to the conservative
@@ -138,8 +129,8 @@ def add_seller_segment_column(df: pd.DataFrame, *, col: str = "seller_segment") 
     returns the frame. No-op when none of the ``seller_*`` columns exist
     (e.g. unmatched listings frame after a release rollback)."""
     expected = {
-        "seller_is_business", "seller_pseudoprivate",
-        "seller_cars_count", "seller_distinct_car_brands",
+        "seller_is_business", "seller_cars_count",
+        "seller_distinct_car_brands",
         "seller_listings_count_90d",
     }
     if not expected.intersection(df.columns):

@@ -1222,26 +1222,19 @@ def get_listings_df(session: Session, country_code: str = "PT") -> pd.DataFrame:
                 listings_count_90d_by_uuid.get(l.seller_uuid)
                 if l.seller_uuid is not None else None
             ),
-            **_seller_columns_for(sellers_by_uuid.get(l.seller_uuid),
-                                  l.seller_displayed_as),
+            **_seller_columns_for(sellers_by_uuid.get(l.seller_uuid)),
         })
     frame = pd.DataFrame(rows)
     return frame.iloc[0:0] if no_rows else frame
 
 
-def _seller_columns_for(seller, displayed_as: str | None) -> dict:
+def _seller_columns_for(seller) -> dict:
     """Flatten a ``Seller`` row into seller_* keys for ``get_listings_df``.
 
     Returns all-None columns when *seller* is None (i.e. the listing's
     seller_uuid hasn't been backfilled yet) — keeps the DataFrame schema
     stable so downstream consumers can reference these columns
     unconditionally without testing for presence.
-
-    Computes one derived flag here rather than in the dashboard:
-    ``seller_pseudoprivate`` is True when the JSON ``is_business`` flag
-    contradicts the listing's ``trader-title`` text (e.g. account is a
-    business but the ad is presented as ``Utilizador``). That mismatch
-    is the strongest fraud-adjacent signal we get out of this surface.
     """
     if seller is None:
         return {
@@ -1267,7 +1260,6 @@ def _seller_columns_for(seller, displayed_as: str | None) -> dict:
             "seller_has_user_photo": None,
             "seller_position_lat": None,
             "seller_position_lon": None,
-            "seller_pseudoprivate": None,
             "seller_profile_fetched_at": None,
         }
     age_days = None
@@ -1283,9 +1275,6 @@ def _seller_columns_for(seller, displayed_as: str | None) -> dict:
             created_naive = created_naive.replace(tzinfo=None)
         age_days = max(int((_utcnow() - created_naive).total_seconds() / 86400), 0)
     is_biz = bool(seller.is_business) if seller.is_business is not None else None
-    pseudoprivate = (
-        bool(is_biz) and (displayed_as or "").strip() in ("Utilizador", "Particular")
-    ) if is_biz else False
     return {
         "seller_is_business": is_biz,
         "seller_business_type": seller.business_type,
@@ -1309,7 +1298,6 @@ def _seller_columns_for(seller, displayed_as: str | None) -> dict:
         "seller_has_user_photo": seller.has_user_photo,
         "seller_position_lat": seller.position_lat,
         "seller_position_lon": seller.position_lon,
-        "seller_pseudoprivate": pseudoprivate,
         "seller_profile_fetched_at": seller.profile_fetched_at,
     }
 

@@ -1,8 +1,8 @@
 """Tests for ``src.analytics.seller_segment``.
 
 Cover the four bucket boundaries + the unknown fallback, plus a couple
-of edge cases (pseudoprivate short-circuits, NaN/None handling, default
-behaviour when seller_distinct_car_brands is missing).
+of edge cases (NaN/None handling, default behaviour when
+seller_distinct_car_brands is missing).
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ from src.analytics.seller_segment import (
 def _row(**kw) -> dict:
     base = {
         "seller_is_business": None,
-        "seller_pseudoprivate": None,
         "seller_cars_count": None,
         "seller_distinct_car_brands": None,
         "seller_listings_count_90d": None,
@@ -42,7 +41,6 @@ def test_unknown_when_business_flag_missing():
 def test_genuine_private_canonical():
     row = _row(
         seller_is_business=False,
-        seller_pseudoprivate=False,
         seller_cars_count=1,
         seller_listings_count_90d=1,
     )
@@ -51,23 +49,13 @@ def test_genuine_private_canonical():
 
 def test_genuine_private_with_unknown_counts():
     # NULL cars/rotation on a private account → assume genuine, not pseudo.
-    row = _row(seller_is_business=False, seller_pseudoprivate=False)
+    row = _row(seller_is_business=False)
     assert classify_seller_segment(row) == SEGMENT_GENUINE_PRIVATE
-
-
-def test_pseudo_private_via_pseudoprivate_flag():
-    # The flag short-circuits regardless of cars_count.
-    row = _row(
-        seller_is_business=True,
-        seller_pseudoprivate=True,
-        seller_cars_count=1,
-    )
-    assert classify_seller_segment(row) == SEGMENT_PSEUDO_PRIVATE
 
 
 def test_pseudo_private_via_concurrent_inventory():
     row = _row(
-        seller_is_business=False, seller_pseudoprivate=False,
+        seller_is_business=False,
         seller_cars_count=4,
     )
     assert classify_seller_segment(row) == SEGMENT_PSEUDO_PRIVATE
@@ -75,7 +63,7 @@ def test_pseudo_private_via_concurrent_inventory():
 
 def test_pseudo_private_via_rotation():
     row = _row(
-        seller_is_business=False, seller_pseudoprivate=False,
+        seller_is_business=False,
         seller_cars_count=1, seller_listings_count_90d=5,
     )
     assert classify_seller_segment(row) == SEGMENT_PSEUDO_PRIVATE
@@ -83,7 +71,7 @@ def test_pseudo_private_via_rotation():
 
 def test_specialist_dealer_low_diversity():
     row = _row(
-        seller_is_business=True, seller_pseudoprivate=False,
+        seller_is_business=True,
         seller_cars_count=8, seller_distinct_car_brands=2,
     )
     assert classify_seller_segment(row) == SEGMENT_SPECIALIST_DEALER
@@ -92,7 +80,7 @@ def test_specialist_dealer_low_diversity():
 def test_specialist_dealer_small_inventory():
     # Tiny business, default-distinct=1 → still specialist, not volume.
     row = _row(
-        seller_is_business=True, seller_pseudoprivate=False,
+        seller_is_business=True,
         seller_cars_count=3,
     )
     assert classify_seller_segment(row) == SEGMENT_SPECIALIST_DEALER
@@ -100,7 +88,7 @@ def test_specialist_dealer_small_inventory():
 
 def test_volume_dealer_via_brand_diversity():
     row = _row(
-        seller_is_business=True, seller_pseudoprivate=False,
+        seller_is_business=True,
         seller_cars_count=5, seller_distinct_car_brands=4,
     )
     assert classify_seller_segment(row) == SEGMENT_VOLUME_DEALER
@@ -108,26 +96,27 @@ def test_volume_dealer_via_brand_diversity():
 
 def test_volume_dealer_via_inventory_size():
     row = _row(
-        seller_is_business=True, seller_pseudoprivate=False,
+        seller_is_business=True,
         seller_cars_count=20, seller_distinct_car_brands=2,
     )
     assert classify_seller_segment(row) == SEGMENT_VOLUME_DEALER
 
 
-def test_pseudoprivate_wins_over_volume_dealer():
-    # A business JSON contradicting the trader-title is the strongest
-    # signal — even if inventory looks like a volume dealer, the
-    # presentation mismatch dominates.
-    row = _row(
-        seller_is_business=True, seller_pseudoprivate=True,
-        seller_cars_count=20, seller_distinct_car_brands=5,
-    )
-    assert classify_seller_segment(row) == SEGMENT_PSEUDO_PRIVATE
+def test_business_account_is_never_pseudo_private():
+    for cars in (None, 1, 3, 20):
+        for rotation in (None, 1, 5):
+            row = _row(
+                seller_is_business=True,
+                seller_cars_count=cars, seller_listings_count_90d=rotation,
+            )
+            assert classify_seller_segment(row) in (
+                SEGMENT_SPECIALIST_DEALER, SEGMENT_VOLUME_DEALER,
+            )
 
 
 def test_accepts_pandas_series():
     s = pd.Series(_row(
-        seller_is_business=True, seller_pseudoprivate=False,
+        seller_is_business=True,
         seller_cars_count=2,
     ))
     assert classify_seller_segment(s) == SEGMENT_SPECIALIST_DEALER
@@ -153,7 +142,7 @@ def test_add_column_no_op_when_columns_missing():
 
 def test_nan_in_counts_handled():
     row = _row(
-        seller_is_business=False, seller_pseudoprivate=False,
+        seller_is_business=False,
         seller_cars_count=math.nan, seller_listings_count_90d=math.nan,
     )
     # NaN counts on a private account → genuine (no positive evidence).

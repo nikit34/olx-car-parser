@@ -101,16 +101,11 @@ def _format_deal(deal: dict) -> str:
     if warnings:
         lines.append(f"📝 Из описания: {', '.join(warnings)}")
 
-    # Seller-profile flags. Negatives fire on definitive disagreements
-    # (pseudoprivate, parts-as-private, ≥3 brands as private); positives
-    # surface identity strength so the buyer reads "this seller has
-    # more identity than the median". Thresholds for definitive flags
-    # are presence-only; the multi-brand cut at 3 sits in the top 1.6%
-    # of the 2026-05-06 corpus.
     seller_warnings: list[str] = []
     seller_positives: list[str] = []
-    if deal.get("seller_pseudoprivate"):
-        seller_warnings.append("псевдочастник (Utilizador, но JSON=Empresa)")
+    is_business = deal.get("seller_is_business")
+    if is_business and not (isinstance(is_business, float) and is_business != is_business):
+        seller_warnings.append("бизнес-аккаунт")
     parts_count = deal.get("seller_parts_count")
     if (parts_count and parts_count > 0
             and not deal.get("seller_is_business")):

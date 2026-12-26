@@ -70,7 +70,7 @@ class TestComputeSignals:
                     # Flipper composite + raw seller primitives — the
                     # alert formatter and decision engine read these.
                     "flipper_score", "flipper_confidence",
-                    "seller_pseudoprivate", "seller_listings_count_90d",
+                    "seller_listings_count_90d",
                     "seller_parts_count", "seller_is_business",
                     "seller_distinct_car_brands",
                     # Positive-trust signals (Facebook link, real
@@ -105,16 +105,13 @@ class TestComputeSignals:
         (post-backfill), the composite is computed and surfaces in
         signals with a confidence > 0."""
         listings = sample_listings_df.copy()
-        # Strong-flipper signal on a1: 8 listings in 90d, 5 cars in
-        # current snapshot, pseudoprivate True. The other rows stay
-        # primitive-free → flipper_score=None for them.
         for col in ["seller_listings_count_90d", "seller_cars_count",
-                    "seller_pseudoprivate", "plate_obscured"]:
+                    "seller_is_business", "plate_obscured"]:
             listings[col] = None
         a1_idx = listings.index[listings["olx_id"] == "a1"][0]
         listings.at[a1_idx, "seller_listings_count_90d"] = 8
         listings.at[a1_idx, "seller_cars_count"] = 5
-        listings.at[a1_idx, "seller_pseudoprivate"] = True
+        listings.at[a1_idx, "seller_is_business"] = True
         listings.at[a1_idx, "plate_obscured"] = True
 
         with patched_gb_model(multiplier=1.5), patch(

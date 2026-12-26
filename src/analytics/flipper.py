@@ -7,7 +7,7 @@ business label) AND surfaces a per-listing decomposition so the
 dashboard can show *why* a listing scored as flipper-likely.
 
 NOT a price_model feature. The price model gets the raw primitives
-(``seller_listings_count_90d``, ``plate_obscured``, ``seller_pseudoprivate``)
+(``seller_listings_count_90d``, ``plate_obscured``, ``seller_is_business``)
 and learns interactions itself; pre-composing throws away signal. This
 module is for human-facing surfaces — dashboard tooltips, decision
 explanations, alert templates — where a single 0–1 number is more
@@ -16,7 +16,7 @@ legible than four separate features.
 Methodology — soft weighted vote across the four signals available to us:
     seller_listings_count_90d   weight 0.40   ← strongest, time-axis signal
     seller_cars_count snapshot  weight 0.20   ← concurrent inventory
-    seller_pseudoprivate        weight 0.25   ← business posing as private
+    seller_is_business          weight 0.25   ← account registered as a business
     plate_obscured              weight 0.15   ← seller-behavior signal
 
 Each primitive maps a value to [0, 1]. The composite is a weighted mean
@@ -52,7 +52,7 @@ import pandas as pd
 # observed margin (asking minus sold price).
 _W_LISTINGS_90D = 0.15
 _W_CARS_COUNT = 0.30
-_W_PSEUDOPRIVATE = 0.35
+_W_IS_BUSINESS = 0.35
 _W_PLATE_OBSCURED = 0.20
 
 
@@ -92,9 +92,8 @@ def _score_cars_count(n: float | None) -> float | None:
     return 1.0
 
 
-def _score_pseudoprivate(flag: bool | None) -> float | None:
-    """``seller_pseudoprivate`` is already binary (business JSON contradicts
-    Particular trader-title) — pass through."""
+def _score_is_business(flag: bool | None) -> float | None:
+    """``seller_is_business`` is already binary — pass through."""
     if flag is None or (isinstance(flag, float) and pd.isna(flag)):
         return None
     return 1.0 if bool(flag) else 0.0
@@ -130,8 +129,8 @@ def score_listing(row: pd.Series | dict) -> FlipperBreakdown:
          _score_listings_90d, _W_LISTINGS_90D),
         ("seller_cars_count", row.get("seller_cars_count"),
          _score_cars_count, _W_CARS_COUNT),
-        ("seller_pseudoprivate", row.get("seller_pseudoprivate"),
-         _score_pseudoprivate, _W_PSEUDOPRIVATE),
+        ("seller_is_business", row.get("seller_is_business"),
+         _score_is_business, _W_IS_BUSINESS),
         ("plate_obscured", row.get("plate_obscured"),
          _score_plate_obscured, _W_PLATE_OBSCURED),
     )
@@ -174,7 +173,7 @@ def compute_flipper_score(df: pd.DataFrame) -> pd.DataFrame:
     """
     expected = {
         "seller_listings_count_90d", "seller_cars_count",
-        "seller_pseudoprivate", "plate_obscured",
+        "seller_is_business", "plate_obscured",
     }
     if not expected.intersection(df.columns):
         return df
