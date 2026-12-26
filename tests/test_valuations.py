@@ -132,6 +132,11 @@ class TestIncompletePrice:
         assert "pc" not in car
         assert "pq" not in car
 
+    def test_a_reduced_price_with_the_old_text_carries_no_condition(self):
+        text = "Bom estado Preço: 15000 EUR"
+        assert self._car(description=text, first_price_eur=15000).get("pc") is None
+        assert self._car(description=text, first_price_eur=9000)["pc"] == "listed"
+
     def test_the_year_shards_keep_the_condition(self):
         blob = build_valuations(_listings(description="Valor + IVA"), _predictions())
         shards = year_car_shards(blob)

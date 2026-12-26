@@ -111,6 +111,37 @@ def test_keeps_price_that_is_the_full_price(price, text):
     assert incomplete_price_phrase("Carro", text, price) is None
 
 
+REDUCED_WITH_THE_OLD_TEXT = [
+    (30000, 48000, "Primeiro registo em 2016 Preço: 48 000 EUR 5 lugares 5 portas"),
+    (11500, 16000, "Consumo médio: 4.7L/100km Preço - 20.500/negociável"),
+    (5450, 8000, "Primeiro registo em 2016 Origem nacional Preço: 8.250 EUR"),
+    (4600, 6900, "5 lugares • Preço: 6900 EUR Oferecemos uma cadeira de bebé"),
+    (1500, 2500, "5 lugares Preço: 2 500 € Sem problemas mecânicos"),
+    (1000, 1600, "Portas: 4-5 • Preço: 1 600 € Valor negociável"),
+    (950, 1500, "Origem nacional Preço: 1500 EUR Condição: Usado"),
+    (300, 800, "Origem nacional Preço: 800 EUR negociáveis"),
+]
+
+
+@pytest.mark.parametrize("price,first_price,text", REDUCED_WITH_THE_OLD_TEXT)
+def test_a_reduced_price_with_the_old_text_is_the_full_price(price, first_price, text):
+    assert incomplete_price_phrase("Carro", text, price, first_price) is None
+
+
+@pytest.mark.parametrize("price,first_price,text", [
+    (1000, 1000, "Preço 13.750€ Para venda 525D Luxury 2014"),
+    (1000, None, "Preço 13.750€ Para venda 525D Luxury 2014"),
+    (1000, float("nan"), "Preço 13.750€ Para venda 525D Luxury 2014"),
+    (6999, 6999, "Volante desportivo em pele Valor : 29999,00 euros"),
+    (5000, 29000, "Preço do Carro: 29.000 € O standvirtual está a apresentar um erro"),
+    (37, 39770, "mudança de óleo na caixa preço 37000€"),
+    (7000, 8000, "Valor: 13000€ (o olx não deixa colocar o valor real)"),
+    (7000, 8000, "Valor real de venda do carro - 13000€"),
+])
+def test_a_placeholder_price_is_flagged_whatever_the_first_price(price, first_price, text):
+    assert incomplete_price_phrase("Carro", text, price, first_price)
+
+
 @pytest.mark.parametrize("title,description,price", [
     (None, None, 5000),
     (float("nan"), float("nan"), 5000),
@@ -121,10 +152,11 @@ def test_missing_text_or_price_is_not_flagged(title, description, price):
     assert incomplete_price_phrase(title, description, price) is None
 
 
-def _golf(olx_id, price, description="", year=2015, mileage=150000):
+def _golf(olx_id, price, description="", year=2015, mileage=150000, first_price=None):
     return {"olx_id": olx_id, "url": "", "title": "Golf 1.6 TDI", "description": description,
             "brand": "Volkswagen", "model": "Golf", "year": year, "price_eur": price,
-            "mileage_km": mileage, "engine_cc": 1600, "fuel_type": "Diesel", "is_active": True}
+            "first_price_eur": first_price or price, "mileage_km": mileage,
+            "engine_cc": 1600, "fuel_type": "Diesel", "is_active": True}
 
 
 def test_incomplete_price_never_reaches_the_deals(
@@ -134,6 +166,8 @@ def test_incomplete_price_never_reaches_the_deals(
         _golf("full-price", 7000, "Bom estado, aceito retoma"),
         _golf("plus-loan", 7000, "7000 euros + crédito associado no valor de 5.890 euros"),
         _golf("listed-low", 7000, "Valor: 13000€ (o olx não deixa colocar o valor real)"),
+        _golf("reduced", 7000, "Preço: 11000 EUR 5 lugares", first_price=11000),
+        _golf("placeholder", 7000, "Preço: 11000 EUR 5 lugares"),
         _golf("comp-1", 12000, mileage=160000),
         _golf("comp-2", 14000, year=2016, mileage=110000),
         _golf("comp-3", 15000, year=2017, mileage=90000),
@@ -148,3 +182,5 @@ def test_incomplete_price_never_reaches_the_deals(
     assert "full-price" in found
     assert "plus-loan" not in found
     assert "listed-low" not in found
+    assert "reduced" in found
+    assert "placeholder" not in found

@@ -275,7 +275,8 @@ def build_valuations(listings: pd.DataFrame, predictions: pd.DataFrame,
         if blocker:
             rec["hb"] = blocker[:40]
         incomplete = incomplete_price(getattr(r, "title", None),
-                                      getattr(r, "description", None), price)
+                                      getattr(r, "description", None), price,
+                                      getattr(r, "first_price_eur", None))
         if incomplete:
             rec["pc"] = incomplete[0]
             rec["pq"] = incomplete[1][:40]

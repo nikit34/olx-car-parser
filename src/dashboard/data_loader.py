@@ -1155,7 +1155,8 @@ def compute_signals(
             _dropped["blocked by a veto rule"] += 1
             continue
 
-        if incomplete_price_phrase(listing.get("title"), listing.get("description"), price):
+        if incomplete_price_phrase(listing.get("title"), listing.get("description"), price,
+                                   listing.get("first_price_eur")):
             _dropped["advertised price is not the full price"] += 1
             continue
 

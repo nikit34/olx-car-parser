@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from functools import partial
 
 from src.analytics.text_signals import _clean
 
@@ -89,6 +90,7 @@ _LISTED_PRICE_EXCUSE = _rx(
     r"\b(?:coloquei|pus|meti)\s+(?:esse|este|o)\s+(?:valor|pre[çc]o)\s+para\s+n[ãa]o\s+pagar\b"
 )
 _TEXT_PRICE_RATIO = 1.5
+_REDUCED_PRICE_RATIO = 4
 _REAL_PRICE_RATIO = 1.1
 
 _RENTED = _rx(r"\balug\w+")
@@ -184,7 +186,7 @@ def _labelled_amount(match: re.Match) -> float:
     return _amount(re.search(_AMOUNT, match.group(0)))
 
 
-def _higher_in_text(text: str, price: float) -> str | None:
+def _higher_in_text(text: str, price: float, first_price: float | None = None) -> str | None:
     stated = [(m, _labelled_amount(m)) for m in _LABELLED_PRICE.finditer(text)
               if not _NEW_CAR.search(text[max(0, m.start() - 20):m.end() + 12])]
     higher = [(m, amount) for m, amount in stated if amount >= price * _REAL_PRICE_RATIO]
@@ -196,20 +198,22 @@ def _higher_in_text(text: str, price: float) -> str | None:
             return m.group(0)
     if any(_is_asking(amount, price) for _, amount in stated):
         return None
+    reduced = first_price is not None and first_price > price * 1.01
+    ratio = _REDUCED_PRICE_RATIO if reduced else _TEXT_PRICE_RATIO
     for m, amount in higher:
-        if amount >= price * _TEXT_PRICE_RATIO:
+        if amount >= price * ratio:
             return m.group(0)
     return None
 
 
-def incomplete_price(title, description, price) -> tuple[str, str] | None:
+def incomplete_price(title, description, price, first_price=None) -> tuple[str, str] | None:
     text = re.sub(r"\s+", " ", f"{_clean(title)} {_clean(description)}").strip()
     if not text or not price or price <= 0:
         return None
     price = float(price)
     checks = (("loan", _loan_left), ("vat", _net_of_vat),
               ("tradein", _needs_trade_in), ("battery", _rented_battery),
-              ("listed", _higher_in_text))
+              ("listed", partial(_higher_in_text, first_price=first_price)))
     for kind, check in checks:
         phrase = check(text, price)
         if phrase:
@@ -220,6 +224,6 @@ def incomplete_price(title, description, price) -> tuple[str, str] | None:
     return None
 
 
-def incomplete_price_phrase(title, description, price) -> str | None:
-    found = incomplete_price(title, description, price)
+def incomplete_price_phrase(title, description, price, first_price=None) -> str | None:
+    found = incomplete_price(title, description, price, first_price)
     return found[1] if found else None
