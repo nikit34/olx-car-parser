@@ -64,6 +64,8 @@ _OLX_PHOTO_RE = re.compile(
     r"(?:;s=(\d+)x(\d+))?"
 )
 
+_NEXT_DATA_RE = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.+?)</script>', re.DOTALL)
+
 _PHOTO_CACHE: dict[str, list[str] | None] = {}
 
 # Relay egress, same Worker route the scraper uses. OLX's WAF blocks this
@@ -94,16 +96,43 @@ def _relay(url: str) -> tuple[str, dict]:
             {"X-Relay-Token": _RELAY_TOKEN})
 
 
+def _olx_photos(html: str) -> list[str]:
+    """The gallery of an OLX page, in page order."""
+    sizes_by_id: dict[str, set[int]] = {}
+    order: list[str] = []
+    for m in _OLX_PHOTO_RE.finditer(html):
+        pid = m.group(1)
+        if pid not in sizes_by_id:
+            sizes_by_id[pid] = set()
+            order.append(pid)
+        if m.group(2):
+            sizes_by_id[pid].add(int(m.group(2)))
+    return [
+        f"https://ireland.apollo.olxcdn.com:443/v1/files/{pid}-PT/image;s=1000x700"
+        for pid in order
+        if any(w >= 1000 for w in sizes_by_id[pid])
+    ]
+
+
+def _standvirtual_photos(html: str) -> list[str]:
+    """The gallery of a StandVirtual advert, whose photo links are signed and live in its JSON.
+
+    Raises on a page without an advert, because such a page says nothing about the car.
+    """
+    advert = json.loads(_NEXT_DATA_RE.search(html).group(1))["props"]["pageProps"]["advert"]
+    photos = (advert.get("images") or {}).get("photos") or []
+    return [f"{photo['url']};s=1000x700" for photo in photos if photo.get("url")]
+
+
 def fetch_photo_urls(url: str, timeout: int = 10) -> list[str] | None:
-    """Fetch the OLX listing page and return all gallery photo URLs in page
-    order.
+    """Fetch the listing page and return all gallery photo URLs in page order.
 
     Three outcomes, and the caller must tell them apart:
 
     * ``[...]`` — page fetched, photos found. The deal ships with them.
     * ``[]``    — page fetched and it has no usable photos, i.e. the listing is
       dead (410/redirect) and its link would be broken anyway. Drop the deal.
-    * ``None``  — we could not reach OLX at all (403 block, timeout, DNS).
+    * ``None``  — we could not reach the site at all (403 block, timeout, DNS).
       That says nothing about the listing — and in particular no car photo
       is proven — so the deal is dropped as well. The feed ships only cards
       with a photo; a blocked scraper reads as an empty feed by design.
@@ -126,20 +155,8 @@ def fetch_photo_urls(url: str, timeout: int = 10) -> list[str] | None:
         })
         with urlopen(req, timeout=timeout) as r:
             html = r.read().decode("utf-8", errors="ignore")
-        sizes_by_id: dict[str, set[int]] = {}
-        order: list[str] = []
-        for m in _OLX_PHOTO_RE.finditer(html):
-            pid = m.group(1)
-            if pid not in sizes_by_id:
-                sizes_by_id[pid] = set()
-                order.append(pid)
-            if m.group(2):
-                sizes_by_id[pid].add(int(m.group(2)))
-        photos = [
-            f"https://ireland.apollo.olxcdn.com:443/v1/files/{pid}-PT/image;s=1000x700"
-            for pid in order
-            if any(w >= 1000 for w in sizes_by_id[pid])
-        ]
+        on_standvirtual = urlsplit(url).netloc.endswith("standvirtual.com")
+        photos = (_standvirtual_photos if on_standvirtual else _olx_photos)(html)
     except HTTPError as e:
         # 404/410 — the listing really is gone. Anything else (403 block, 5xx)
         # is our problem, not the listing's.
@@ -161,7 +178,7 @@ def _resolve_photos(url: str | None, do_fetch: bool, sleep_sec: float) -> tuple[
     Returns ``(photos, dropped)`` — ``dropped`` is None when the deal ships
     (with photos, or imageless only when fetching is disabled via
     ``--no-fetch-photos``), otherwise ``"dead"`` (page fetched, no usable
-    photo — link is broken anyway) or ``"unreachable"`` (OLX not reached,
+    photo — link is broken anyway) or ``"unreachable"`` (site not reached,
     no car photo proven — dropped so imageless cards never rank).
     """
     if not do_fetch or not url:

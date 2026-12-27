@@ -1558,6 +1558,13 @@ check("no public page sells a deposit, buyer offers, or a commission", () => {
   assert(car.includes(`href="${deal.url}"`), "car page does not link the seller's OLX ad");
   assert(car.includes('rel="noopener nofollow"'), "the OLX link lost rel=noopener nofollow");
   assert(car.includes(deal.seller_type), "car page no longer names the seller type");
+  const named = html => html.match(/(?:original|público|Abrir anúncio|do anúncio) no (OLX|Standvirtual)/g).map(m => m.split(" ").pop());
+  assert(named(car).length >= 4 && named(car).every(site => site === "OLX"), "an OLX car lost the name of its site");
+  const onStandvirtual = renderCarPage({
+    deal: { ...deal, url: "https://www.standvirtual.com/carros/anuncio/porsche-panamera-ID8PTKvY.html" },
+    zone: "all", view: "comprar", depositCount: 0, modelHref: `/pt/preco/${deep}`, host: HOST });
+  assert(named(onStandvirtual).length === named(car).length
+    && named(onStandvirtual).every(site => site === "Standvirtual"), "a Standvirtual car is announced as an OLX one");
 
   const pages = [
     ["landing", renderLanding({ stats: { deals: 1, avgDisc: "17%", totalProfit: "€1 500" },

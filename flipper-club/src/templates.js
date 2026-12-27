@@ -1507,7 +1507,7 @@ export function renderGrid({ deals, zone, sort, view, depositCount,
         <a href="/pt/mercado/indice" style="color:#177A47;font-weight:600;">Índice semanal do mercado</a> ·
         <a href="/pt/sobrevalorizados" style="color:#177A47;font-weight:600;">Onde se pede acima do valor justo</a>
       </p>
-      ${(feedBuiltAt || builtAt) ? `<p class="mono fc-prov" data-updated="${escapeHtml(String(feedBuiltAt || builtAt).slice(0, 10))}" data-measure="live-deal-feed" data-source="OLX Portugal">Anúncios ativos recolhidos até ${escapeHtml(String(feedBuiltAt || builtAt).slice(0, 10))}${builtAt && feedBuiltAt && String(builtAt).slice(0, 10) !== String(feedBuiltAt).slice(0, 10) ? `, com os preços de referência de ${escapeHtml(String(builtAt).slice(0, 10))}` : ""} · fonte: OLX Portugal</p>` : ""}
+      ${(feedBuiltAt || builtAt) ? `<p class="mono fc-prov" data-updated="${escapeHtml(String(feedBuiltAt || builtAt).slice(0, 10))}" data-measure="live-deal-feed" data-source="OLX Portugal e Standvirtual">Anúncios ativos recolhidos até ${escapeHtml(String(feedBuiltAt || builtAt).slice(0, 10))}${builtAt && feedBuiltAt && String(builtAt).slice(0, 10) !== String(feedBuiltAt).slice(0, 10) ? `, com os preços de referência de ${escapeHtml(String(builtAt).slice(0, 10))}` : ""} · fonte: OLX Portugal e Standvirtual</p>` : ""}
     </section>` : "";
 
   const n = deals.length;
@@ -1599,6 +1599,8 @@ export function renderCarPage({ deal, zone, view, depositCount, modelHref, host,
     : `<div class="hero-photo striped"><span class="striped-label" style="font-size:54px;">${escapeHtml(p.make)}</span></div>`;
   const thumbStrip = photoThumbs(photos);
 
+  const portal = /\/\/www\.standvirtual\.com\//.test(deal.url || "") ? "Standvirtual" : "OLX";
+
   const sigClass = (warn, bad) => bad ? "v bad" : warn ? "v warn" : "v";
   const signals = [
     { k: "Preço pedido", v: p.priceStr },
@@ -1663,7 +1665,7 @@ export function renderCarPage({ deal, zone, view, depositCount, modelHref, host,
         <div class="seller-head">
           <div class="seller-check">↗</div>
           <div style="flex:1;">
-            <div class="t">Anúncio original no OLX</div>
+            <div class="t">Anúncio original no ${portal}</div>
             <div class="d">Falas direto com o vendedor — não somos stand</div>
           </div>
         </div>
@@ -1671,10 +1673,10 @@ export function renderCarPage({ deal, zone, view, depositCount, modelHref, host,
           <div class="contact-label">VENDEDOR</div>
           <div class="contact-card">
             <div class="avatar">${escapeHtml(p.sellerInitial)}</div>
-            <div><div class="nm">${escapeHtml(p.sellerType)}</div><div class="meta">Anúncio público no OLX</div></div>
+            <div><div class="nm">${escapeHtml(p.sellerType)}</div><div class="meta">Anúncio público no ${portal}</div></div>
           </div>
           <div class="olx-row">
-            <a class="olx-btn" href="${escapeHtml(deal.url || "#")}" target="_blank" rel="noopener nofollow"${analyticsClick("olx_open", { click_source: "car", olx_id: String(deal.olx_id || ""), market: "pt" })}>Abrir anúncio no OLX&nbsp;&nbsp;↗</a>
+            <a class="olx-btn" href="${escapeHtml(deal.url || "#")}" target="_blank" rel="noopener nofollow"${analyticsClick("olx_open", { click_source: "car", olx_id: String(deal.olx_id || ""), market: "pt" })}>Abrir anúncio no ${portal}&nbsp;&nbsp;↗</a>
           </div>
           ${originNote}
         </div>
@@ -1751,7 +1753,7 @@ export function renderCarPage({ deal, zone, view, depositCount, modelHref, host,
   // page stays crawlable so link equity still flows to /pt/preco and /pt/mercado.
   // Share image is the car's own cover photo when present (absolute OLX URL).
   const ogImg = (typeof p.cover === "string" && /^https?:\/\//.test(p.cover)) ? p.cover : null;
-  const desc = `${p.name}: pedido ${p.priceStr}, preço justo ${p.fairStr}${p.saving != null ? `, poupas ${fmtEur(p.saving)}` : ""}. Avaliação independente do anúncio no OLX Portugal.`;
+  const desc = `${p.name}: pedido ${p.priceStr}, preço justo ${p.fairStr}${p.saving != null ? `, poupas ${fmtEur(p.saving)}` : ""}. Avaliação independente do anúncio no ${portal === "OLX" ? "OLX Portugal" : portal}.`;
   return layout({
     title: p.name, description: desc, body, zone, nav: "feed", depositCount,
     index: false, host, image: ogImg, type: ogImg ? "product" : "website",

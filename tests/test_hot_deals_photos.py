@@ -11,6 +11,7 @@ So the fetch now reports three outcomes and these tests pin them apart.
 """
 
 import importlib.util
+import json
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
@@ -70,6 +71,43 @@ class TestFetchPhotoUrls:
         monkeypatch.setattr(bhd, "urlopen", lambda *a, **kw: _Resp())
         got = bhd.fetch_photo_urls("https://www.olx.pt/d/anuncio/x-IDd.html")
         assert [u.split("/files/")[1].split("-PT")[0] for u in got] == ["aaa", "bbb"]
+
+    @staticmethod
+    def _standvirtual(monkeypatch, body):
+        class _Resp:
+            def read(self): return body.encode()
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        monkeypatch.setattr(bhd, "urlopen", lambda *a, **kw: _Resp())
+        return bhd.fetch_photo_urls(
+            "https://www.standvirtual.com/carros/anuncio/porsche-panamera-ID8PTKvY.html")
+
+    @staticmethod
+    def _next_data(page_props):
+        doc = json.dumps({"props": {"pageProps": page_props}})
+        return ('<img src="https://ireland.apollo.olxcdn.com/v1/files/logo-PT/image;s=1000x700">'
+                f'<script id="__NEXT_DATA__" type="application/json">{doc}</script>')
+
+    def test_a_standvirtual_gallery_comes_from_the_advert_json(self, monkeypatch):
+        """Its photo links are signed tokens with no ``-PT`` id in them, so the
+        OLX pattern found none and every StandVirtual deal was dropped as dead."""
+        cdn = "https://ireland.apollo.olxcdn.com/v1/files"
+        body = self._next_data({"advert": {"images": {"photos": [
+            {"id": "1", "url": f"{cdn}/eyJmbiI6ImEifQ.sig-a/image"}, {"id": "2"},
+            {"id": "3", "url": f"{cdn}/eyJmbiI6ImIifQ.sig_b/image"}]}}})
+        assert self._standvirtual(monkeypatch, body) == [
+            f"{cdn}/eyJmbiI6ImEifQ.sig-a/image;s=1000x700",
+            f"{cdn}/eyJmbiI6ImIifQ.sig_b/image;s=1000x700"]
+
+    @pytest.mark.parametrize("advert", [{}, {"images": None}, {"images": {"photos": []}}])
+    def test_a_standvirtual_advert_without_photos_is_dropped(self, advert, monkeypatch):
+        assert self._standvirtual(monkeypatch, self._next_data({"advert": advert})) == []
+
+    @pytest.mark.parametrize("page_props", [None, {}, {"advert": None}])
+    def test_a_standvirtual_page_without_an_advert_proves_nothing(self, page_props, monkeypatch):
+        body = "<html>captcha</html>" if page_props is None else self._next_data(page_props)
+        assert self._standvirtual(monkeypatch, body) is None
 
     def test_result_is_cached_per_url(self, monkeypatch):
         calls = []
