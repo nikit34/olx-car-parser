@@ -24,6 +24,9 @@ def _kind(description, *, title="Audi A3 Sportback", brand="Audi", model="A3 Spo
     (190000, "Estou a vender o meu A3 de 10/2013 com 290 mil km. É um carro fiável"),
     (30000, "carro muito bom 300mil km Repro Linha"),
     (3000, "do ano 2013 tem 200mil km 1.6 gasolina"),
+    (31795, "Vendo Audi A3 de 2013 Com 317 950 mil km Revisao feita"),
+    (22000, "importado de 2013, com apenas 33 260km"),
+    (270000, "Entre outros… [viatura conta com 457mil kms no quadrante mas levou um motor"),
 ])
 def test_mileage_in_text_is_much_higher(km, text):
     assert _kind(text, km=km) == "mileage"
@@ -46,6 +49,12 @@ def test_mileage_in_title_counts_when_the_text_is_missing():
     (32344, "pneus a meio uso, embraiagem mudada aos ~250.000 km"),
     (12000, "Próxima revisão daqui a 30.000 km"),
     (15000, "faço 20.000 km por ano"),
+    (317000, "janeiro de 2013 Com 317 950 mil km Revisao feita a 5 mil km"),
+    (301000, "conhecidos por ultrapassarem facilmente os 500.000 km com manutenções simples"),
+    (35000, "Temos 2 unidades iguais a outra tem 135.000km"),
+    (155000, "Audi E350 155 mil km ano 2013 motor v6"),
+    (3140, "de 2013, com apenas 4200 km"),
+    (22000, "de 2013, com apenas 28.500 km, em excelente estado"),
     (15000, "Consumo: 5,1 l/100km, 0-100 km/h em 5.6s"),
     (15000, "Preço 25000 € Km: consulte"),
     (None, "Quilometragem: 365 130 km"),
@@ -94,6 +103,8 @@ def test_other_brands_that_do_not_mean_another_car(brand, model, text):
     (2015, "Vendo Polo a gasolina, ano 2012, económico"),
     (2002, "Primeiro registo:\nMaio 1998\n2 portas"),
     (2016, "Matrícula: 09/2013"),
+    (2023, "Carro do ano 2021, mês de março"),
+    (2003, "Vendo Audi A3, do ano 2000, com 100.000 km"),
 ])
 def test_text_states_an_older_year(year, text):
     assert _kind(text, year=year, km=100000) == "year"
@@ -106,6 +117,8 @@ def test_text_states_an_older_year(year, text):
     (2021, "Ano: 2018, matrícula: 03/2021"),
     (2020, "Anotações 2010 disponíveis, há 5 anos comigo"),
     (2020, "motor de 2015 cm3"),
+    (2001, "melhor chassis dos anos 2000 E carro do ano em 1997"),
+    (2019, "Eleito carro do ano 2016"),
     (None, "Ano: 2013"),
 ])
 def test_year_that_does_not_contradict(year, text):

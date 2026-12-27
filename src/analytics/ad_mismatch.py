@@ -8,13 +8,16 @@ from src.analytics.text_signals import _clean
 
 _MILEAGE_RATIO = 1.25
 _MILEAGE_SAME = 1.15
+_MILEAGE_MIN_GAP = 10_000
 _MILEAGE_MIN_KM = 1_000
 _MILEAGE_MAX_KM = 1_000_000
 _MILEAGE_MAX_PER_YEAR = 60_000
 _YEAR_GAP = 2
 _COUNTRY = "PT"
 
-_KM_AMOUNT = r"(?<![\d.,/])(\d{1,3}(?:[ .,']\d{3})+|\d{4,7}|\d{1,3} ?(?:mil|k)\b)"
+_KM_AMOUNT = (
+    r"(?<![\d.,/])(\d{2,3}[ .,']\d{3} mil\b|\d{1,3}(?:[ .,']\d{3})+|\d{4,7}|\d{1,3} ?(?:mil|k)\b)"
+)
 _KM_UNIT = r"(?:kms?|[qk]uilometros)\b"
 _ODOMETER = re.compile(
     r"\b(?:[qk]uilometragem|[qk]uilometros|kms?)(?: (?:atual|real|total|certificad\w+))*"
@@ -24,7 +27,8 @@ _ODOMETER = re.compile(
 _NOT_ODOMETER = re.compile(
     r"\b(?:garanti\w*|warranty|ate|ou|aos?|cheg\w+|dur\w+|maxim\w+|limite|contrato|manuten\w+|"
     r"proxim\w+|cada|faz\w*|fez|autonomia|litros|por|(?:mais|menos) d[eo]s?|media|vai|vao|"
-    r"daqui|falta\w*|pneus|embraiagem|distribuicao|correia|motor(?:es)? (?:novo|trocado))\b"
+    r"daqui|falta\w*|ultrapass\w+|facilmente|[ao] outr[ao]|pneus|embraiagem|distribuicao|correia|"
+    r"motor(?:es)? (?:novo|trocado))\b"
     r"[^.!?]{0,25}$|/ ?$"
 )
 
@@ -53,7 +57,8 @@ _OPENING_BRAND = re.compile(
 )
 
 _YEAR = re.compile(
-    r"\b(?:ano(?: (?:de )?(?:fabrico|registo|matricula|modelo|construcao))?|"
+    r"\b(?<!eleito carro do )(?!(?<=carro do )ano em )"
+    r"(?:ano(?: (?:de )?(?:fabrico|registo|matricula|modelo|construcao))?|"
     r"(?:primeir[oa] |1[oa]? )?(?:matricula|registo))\b ?(?:[:=-] ?|de |em )?(?:de )?"
     r"(?:(?:\d{1,2}|[a-z]{3,9}) ?[/. -] ?(?:de )?)?(19[6-9]\d|20[0-4]\d)(?!\d)"
 )
@@ -76,22 +81,25 @@ def _number(value) -> float | None:
     return number if number > 0 else None
 
 
-def _km(amount: str) -> int:
-    digits = int(re.sub(r"\D", "", amount))
-    return digits * 1000 if re.search(r"mil|k", amount) else digits
+def _readings(amount: str) -> list[int]:
+    digits = re.sub(r"\D", "", amount)
+    if not re.search(r"mil|k", amount):
+        return [int(digits)]
+    thousands = int(digits[-3:]) * 1000
+    return [int(digits), thousands] if len(digits) > 3 else [thousands]
 
 
 def _other_mileage(text: str, mileage: float, year: float | None) -> re.Match | None:
     years = date.today().year - year + 1 if year else _MILEAGE_MAX_KM
     believable = min(_MILEAGE_MAX_KM, _MILEAGE_MAX_PER_YEAR * max(years, 1))
+    much_higher = max(mileage * _MILEAGE_RATIO, mileage + _MILEAGE_MIN_GAP)
     higher = None
     for m in _ODOMETER.finditer(text):
-        km = _km(m.group(1) or m.group(2))
-        if not _MILEAGE_MIN_KM <= km <= believable:
-            continue
-        if mileage / _MILEAGE_SAME <= km <= mileage * _MILEAGE_SAME:
+        kms = [km for km in _readings(m.group(1) or m.group(2))
+               if _MILEAGE_MIN_KM <= km <= believable]
+        if any(mileage / _MILEAGE_SAME <= km <= mileage * _MILEAGE_SAME for km in kms):
             return None
-        if (higher is None and km >= mileage * _MILEAGE_RATIO
+        if (higher is None and any(km >= much_higher for km in kms)
                 and not _NOT_ODOMETER.search(text[max(0, m.start() - 45):m.start()])):
             higher = m
     return higher
