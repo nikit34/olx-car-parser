@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import worker from "../../flipper-club/src/index.js";
 import { LOCALES, PLATFORMS, parseListing, setMarketSources, fmtEurL } from "../../flipper-club/src/i18n.js";
 
 const HOST = "carsbuyer.org";
 const UUID = "bb920d7a-1111-4222-8333-444455556666";
+const WEEKLY = "cc920d7a-1111-4222-8333-444455556666";
+const RARE = "dd920d7a-1111-4222-8333-444455556666";
 const ddoc = JSON.parse(readFileSync(process.argv[2] || "tests/worker/fixtures/models_de.json", "utf8"));
 delete ddoc.src;
 
@@ -46,6 +49,7 @@ const deal = code => ({
 });
 
 let withSources = true;
+let compressed = true;
 globalThis.fetch = async input => {
   const u = typeof input === "string" ? input : input.url;
   for (const code of ["de", "fr", "it"]) {
@@ -56,10 +60,13 @@ globalThis.fetch = async input => {
       return Response.json({ deals: ADVERT[code] ? [deal(code)] : [], built_at: ddoc.built_at });
     }
     if (u.includes(`valuations_${code}.json`)) {
+      if (u.endsWith(".gz") !== compressed) return new Response("Not Found", { status: 404 });
       const own = `as24_${code}:${UUID}`;
-      const cars = { [own]: RECORD };
+      const cars = { [own]: RECORD, [`as24_${code}:${RARE}`]: { ...RECORD, ms: "volkswagen-no-such-model" } };
+      if (code === "de") cars[`autoscout24:${WEEKLY}`] = { ...RECORD, t: undefined, p: 13100 };
       if (KEY[code]) cars[KEY[code]] = { ...RECORD, p: 12500 };
-      return Response.json({ v: 3, cars, alias: COPY[code] ? { [COPY[code]]: [own, 12100, 0] } : undefined });
+      const doc = { v: 3, cars, alias: COPY[code] ? { [COPY[code]]: [own, 12100, 0] } : undefined };
+      return compressed ? new Response(gzipSync(JSON.stringify(doc))) : Response.json(doc);
     }
   }
   return Response.json({ deals: [], cars: {}, models: {} });
@@ -123,6 +130,36 @@ await check("a pasted link is recognised by the site it comes from", async () =>
   for (const [code, q, key] of cases) {
     const got = parseListing(LOCALES[code], q);
     assert((got ? got.key : null) === key, `${code} "${q}" became ${got && got.key}, expected ${key}`);
+  }
+});
+
+await check("a car is valued whether the release carries the market compressed or whole", async () => {
+  for (const state of [true, false]) {
+    compressed = state;
+    try {
+      for (const code of ["de", "fr", "it"]) {
+        const html = await ask(code, UUID);
+        assert(html.includes(fmtEurL(LOCALES[code], 14200)),
+          `${code}: no answer from the ${state ? "compressed" : "whole"} file`);
+      }
+    } finally { compressed = true; }
+  }
+});
+
+await check("a German car of the weekly crawl is found by its link and named after its model", async () => {
+  const html = await ask("de", `https://www.autoscout24.de/angebote/vw-golf-${WEEKLY}`);
+  assert(html.includes(fmtEurL(LOCALES.de, 13100)), "the car is not found");
+  assert(/<h2[^>]*>Volkswagen Golf<\/h2>/.test(html), "the answer does not say which car it is about");
+  assert(!(await ask("fr", WEEKLY)).includes(fmtEurL(LOCALES.fr, 13100)), "France answers with a German car");
+});
+
+await check("the answer links to a model page only when that page exists", async () => {
+  for (const [code, model] of [["de", "/de/preis/"], ["fr", "/fr/cote/"], ["it", "/it/prezzo/"]]) {
+    const known = await ask(code, UUID);
+    assert(known.includes(`href="${model}volkswagen-golf"`), `${code}: no way to the model page`);
+    const rare = await ask(code, RARE);
+    assert(rare.includes(fmtEurL(LOCALES[code], 14200)), `${code}: the rare car is not valued`);
+    assert(!rare.includes("volkswagen-no-such-model"), `${code}: a button leads to a missing page`);
   }
 });
 

@@ -829,7 +829,7 @@ export function renderIntlAvaliar({ loc, host, models, builtAt, stats, rec = nul
       <button type="submit" class="btn-dark" style="font-size:14px;padding:12px 20px;">${t(loc, "av.spec_btn")}</button>
     </form>
     <p class="fc-p mono" style="font-size:12px;">${t(loc, "av.spec_note")}</p>`;
-  const verdict = rec ? verdictBlock(loc, rec, listing) : "";
+  const verdict = rec ? verdictBlock(loc, rec, listing, "avaliar", models) : "";
   const specOut = (!rec && spec) ? specBlock(loc, spec) : "";
   const valuation = (rec || (spec && spec.rec)) ? analyticsEvent("valuation_result", {
     model: rec ? (rec.t || "")
@@ -885,7 +885,7 @@ export function renderIntlAvaliar({ loc, host, models, builtAt, stats, rec = nul
   });
 }
 
-function verdictBlock(loc, rec, listing, from = "avaliar") {
+function verdictBlock(loc, rec, listing, from, models = null) {
   const price = rec.p, fair = rec.fm, lo = rec.fl, hi = rec.fh;
   const above = hi != null && price > hi;
   const below = lo != null && price < lo;
@@ -898,7 +898,8 @@ function verdictBlock(loc, rec, listing, from = "avaliar") {
       : (delta != null && delta > 0
           ? t(loc, "av.v_line_within_pos", { amount: fmtEurL(loc, delta) })
           : t(loc, "av.v_line_within"));
-  const title = rec.t ? escapeHtml(rec.t) : t(loc, "av.v_fallback");
+  const model = models && models[rec.ms];
+  const title = rec.t || model ? escapeHtml(rec.t || `${model.b} ${model.m}`) : t(loc, "av.v_fallback");
   const meta = [
     rec.y != null ? String(rec.y) : null,
     rec.km != null ? escapeHtml(fmtKmL(loc, rec.km)) : null,
@@ -918,7 +919,7 @@ function verdictBlock(loc, rec, listing, from = "avaliar") {
     ${rec.sd != null ? `<p class="fc-p" style="margin-top:12px;">${t(loc, "av.v_sell", { days: fmtNumL(loc, rec.sd) })}</p>` : ""}
     <div class="hero-actions" style="margin-top:12px;">
       ${open ? `<a class="btn-dark" href="${escapeHtml(open)}" target="_blank" rel="noopener nofollow"${analyticsClick("olx_open", { click_source: from, market: loc.code, site: platformOf(loc, listing.key).host })}>${t(loc, "av.v_open")}</a>` : ""}
-      ${rec.ms ? `<a class="chip" href="${href(loc, "model", rec.ms)}">${t(loc, "av.v_model")}</a>` : ""}
+      ${rec.ms && (model || !models) ? `<a class="chip" href="${href(loc, "model", rec.ms)}">${t(loc, "av.v_model")}</a>` : ""}
       <a class="chip" href="${href(loc, "avaliar")}">${t(loc, "av.v_another")}</a>
       <a class="chip" href="${href(loc, "mercado")}">${t(loc, "av.v_market")}</a>
     </div>

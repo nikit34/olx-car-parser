@@ -1756,7 +1756,7 @@ const STRINGS_PT = {
 const UUID_AT_THE_END = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/*$/i;
 
 export const PLATFORMS = {
-  as24_de: { country: "de", name: "AutoScout24", host: "autoscout24.de", advert: "/angebote/", id: UUID_AT_THE_END },
+  as24_de: { country: "de", name: "AutoScout24", host: "autoscout24.de", advert: "/angebote/", id: UUID_AT_THE_END, weekly: "autoscout24" },
   as24_fr: { country: "fr", name: "AutoScout24", host: "autoscout24.fr", advert: "/offres/", id: UUID_AT_THE_END },
   as24_it: { country: "it", name: "AutoScout24", host: "autoscout24.it", advert: "/annunci/", id: UUID_AT_THE_END },
   ka_de: { country: "de", name: "Kleinanzeigen", host: "kleinanzeigen.de", id: /\/(\d{8,})(?:-\d+-\d+)?\/*$/ },
@@ -2177,6 +2177,12 @@ export function setMarketSources(code, sources) {
 
 export function platformOf(loc, olxId) {
   return PLATFORMS[String(olxId || "").split(":")[0]] || PLATFORMS[`as24_${resolve(loc).code}`];
+}
+
+export function listingKeys(key) {
+  const [source, id] = key.split(":");
+  const weekly = PLATFORMS[source] && PLATFORMS[source].weekly;
+  return weekly ? [key, `${weekly}:${id}`] : [key];
 }
 
 export function valuationKey(loc, id) {

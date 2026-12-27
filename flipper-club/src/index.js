@@ -66,7 +66,7 @@ import {
 import { GUIDES, GUIDES_UPDATED, GUIDES_HUB_UPDATED, guideBySlug, guideBlock, renderGuide, renderGuidesHub } from "./guides.js";
 import {
   setIntlLocales, intlLocales, liveLocales, localeForPath, href as ihref,
-  parseListing, setMarketSources, t as it, setSlugMarkets, fmtEurL as ifmtEur,
+  parseListing, listingKeys, setMarketSources, t as it, setSlugMarkets, fmtEurL as ifmtEur,
   registerIntlPageModule, intlPageModules, setNavLive,
 } from "./i18n.js";
 import {
@@ -1684,7 +1684,9 @@ async function intlAvaliar(request, env, url, loc) {
   let rec = null;
   if (listing) {
     const doc = await getValuations(env, loc.country);
-    rec = doc?.cars?.[listing.key] || twinRecord(doc, listing.key)?.rec || null;
+    for (const key of listingKeys(listing.key)) {
+      rec = rec || doc?.cars?.[key] || twinRecord(doc, key)?.rec || null;
+    }
   }
   const c = await intlCorpus(env, loc);
   const models = c ? c.models : null;
@@ -2729,7 +2731,7 @@ async function degrade(env, cacheKey) {
 // blob isn't published yet / fetch fails (handler then shows the fallback).
 async function getValuations(env, country = null) {
   const cc = country ? String(country).toLowerCase() : null;
-  for (const packed of cc ? [false] : [true, false]) {
+  for (const packed of [true, false]) {
     const url = `${HOT_DEALS_BASE}/${cc ? `valuations_${cc}` : "valuations"}.json${packed ? ".gz" : ""}`;
     try {
       // Cache only successful responses (cacheTtlByStatus) — never pin a 404 from
