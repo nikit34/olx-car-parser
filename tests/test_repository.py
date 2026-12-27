@@ -4,6 +4,7 @@ import json
 from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
+import pytest
 
 from src.models.listing import Listing, PriceSnapshot, MarketStats, UnmatchedListing
 from src.models.relist import RelistEvent
@@ -1078,6 +1079,24 @@ class TestImportListings:
         assert bool(df.loc["de-1", "is_active"]) is True
         assert bool(df.loc["fr-0", "is_active"]) is True
         assert expire_import_listings(db_session, "autoscout24", max_age_days=21, now=now) == 0
+
+    @pytest.mark.parametrize("retire", [
+        lambda s, now: deactivate_import_missing(s, "autoscout24", [("Citroën", "C3", 2018)],
+                                                 set(), now=now),
+        lambda s, now: retire_import_listings(s, "autoscout24", ["de-0"], now=now),
+        lambda s, now: expire_import_listings(s, "autoscout24", max_age_days=21, now=now),
+    ], ids=["missing from its cell", "missing from a search", "too old"])
+    def test_leaving_the_market_is_not_a_sighting(self, db_session, retire):
+        upsert_import_listings(db_session, self._rows(1))
+        now = _utcnow()
+        seen = now - timedelta(days=30)
+        (db_session.query(Listing)
+         .update({Listing.last_seen_at: seen}, synchronize_session="fetch"))
+        db_session.commit()
+        assert retire(db_session, now) == 1
+        db_session.expire_all()
+        row = db_session.query(Listing).one()
+        assert (row.is_active, row.deactivated_at, row.last_seen_at) == (False, now, seen)
 
     def test_the_default_frame_is_the_german_benchmark_only(self, db_session):
         rows = self._rows(2) + [dict(self._rows(1)[0], source="as24_fr", external_id="fr-0")]

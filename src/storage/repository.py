@@ -1802,12 +1802,24 @@ def deactivate_import_missing(session: Session, source: str,
         for row in rows:
             if row.external_id in seen:
                 continue
-            row.is_active = False
-            row.deactivated_at = stamp
-            row.deactivation_reason = "expired"
+            _retire_import(row, stamp)
             count += 1
     session.commit()
     return count
+
+
+def _retire_import(row: Listing, at: datetime) -> None:
+    """Take one row off sale and leave ``last_seen_at`` on the day it was last seen.
+
+    The column carries an ``onupdate``, so without the flag the retirement
+    itself would read as a sighting.
+    """
+    from sqlalchemy.orm.attributes import flag_modified
+
+    row.is_active = False
+    row.deactivated_at = at
+    row.deactivation_reason = "expired"
+    flag_modified(row, "last_seen_at")
 
 
 def retire_import_listings(session: Session, source: str, external_ids,
@@ -1822,9 +1834,7 @@ def retire_import_listings(session: Session, source: str, external_ids,
                         Listing.is_active.isnot(False))
                 .all())
         for row in rows:
-            row.is_active = False
-            row.deactivated_at = stamp
-            row.deactivation_reason = "expired"
+            _retire_import(row, stamp)
             count += 1
     session.commit()
     return count
@@ -1847,7 +1857,8 @@ def expire_import_listings(session: Session, source: str, max_age_days: int = 21
                      Listing.last_seen_at < cutoff)
              .update({Listing.is_active: False,
                       Listing.deactivated_at: stamp,
-                      Listing.deactivation_reason: "expired"},
+                      Listing.deactivation_reason: "expired",
+                      Listing.last_seen_at: Listing.last_seen_at},
                      synchronize_session="fetch"))
     session.commit()
     return int(count or 0)
