@@ -1149,10 +1149,10 @@ export function carPath(loc, olxId) {
   return `${href(loc, "car")}?olx_id=${encodeURIComponent(String(olxId || ""))}`;
 }
 
-export function renderIntlCar({ loc, host, deal, rec = null, builtAt = null }) {
-  const name = (rec && rec.t) || deal.title
+export function renderIntlCar({ loc, host, deal, builtAt = null }) {
+  const name = deal.title
     || [deal.brand, deal.model, deal.year].filter(v => v != null && v !== "").join(" ");
-  const card = rec || {
+  const card = {
     t: name, y: deal.year, km: deal.mileage_km, fu: deal.fuel_type, ct: deal.city,
     p: deal.price_eur, fl: deal.fair_low, fm: deal.fair_median, fh: deal.fair_high,
     sd: deal.sell_days != null ? deal.sell_days : null, ms: slugOf(deal),

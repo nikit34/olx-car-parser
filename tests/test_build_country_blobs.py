@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 
 from scripts import build_country_blobs as bcb
+from src.analytics.valuations import CAR_SHARDS, car_shard
 from src.storage import repository
 from src.storage.repository import _seller_columns_for
 
@@ -186,6 +187,7 @@ class TestModelPages:
         manifest = bcb.build_country("DE", None, tmp_path, min_models=3)
         assert not (tmp_path / "hot_deals_de_all.json").exists()
         assert not (tmp_path / "valuations_de.json").exists()
+        assert not list(tmp_path.glob("cars_de_*.json"))
         assert (tmp_path / "manifest_de.json").exists()
         assert manifest["rows"]["listings"] == len(MODELS) * len(YEARS) * PER_CELL
         assert manifest["rows"]["active"] == len(MODELS) * len(YEARS) * PER_CELL
@@ -259,6 +261,9 @@ class TestDealFeed:
         assert doc["alias"]["ka_de:700001"] == [
             "as24_de:700001", doc["cars"]["as24_de:700001"]["p"] + 100, 0]
         assert "ka_de:700002" not in doc["alias"], "one of the two model names is wrong"
+        part = _read(tmp_path / f"cars_de_{car_shard('ka_de:700001'):02d}.json")
+        assert part["alias"]["ka_de:700001"] == doc["alias"]["ka_de:700001"]
+        assert part["cars"]["as24_de:700001"] == doc["cars"]["as24_de:700001"]
 
     def test_valuations_and_asking_only_pages_with_a_stub_model(
             self, tmp_path, country_frame, patched_gb_model):
@@ -271,6 +276,10 @@ class TestDealFeed:
         car = valuations["cars"]["as24_de:700001"]
         assert car["p"] > 0 and car["fl"] <= car["fm"] <= car["fh"]
         assert car["ms"] == "skoda-citigo"
+        parts = [_read(tmp_path / f"cars_de_{i:02d}.json") for i in range(CAR_SHARDS)]
+        assert {k: v for part in parts for k, v in part["cars"].items()} == valuations["cars"]
+        assert parts[car_shard("as24_de:700001")]["cars"]["as24_de:700001"] == car
+        assert {f"cars_de_{i:02d}.json" for i in range(CAR_SHARDS)} <= set(manifest["files_bytes"])
 
         doc = _read(tmp_path / "models_de.json")
         assert all("gm" not in r for r in doc["models"].values())

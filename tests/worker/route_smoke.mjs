@@ -12,7 +12,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import worker from "../../flipper-club/src/index.js";
-import { yearPageYears, liquidityOk, liqWaveN, depreciationSlugs, comparePairs, isoWeek, isoWeekStart, missingWeeks, DUELS, isoWeekMonth, monthlyCuts, importSlugs, venderOk, publishedYearPages, yearCarsShard, waveN, setWave, waveSlugs } from "../../flipper-club/src/seo-pages.js";
+import { yearPageYears, liquidityOk, liqWaveN, depreciationSlugs, comparePairs, isoWeek, isoWeekStart, missingWeeks, DUELS, isoWeekMonth, monthlyCuts, importSlugs, venderOk, publishedYearPages, carShard, yearCarsShard, waveN, setWave, waveSlugs } from "../../flipper-club/src/seo-pages.js";
 import { GUIDES } from "../../flipper-club/src/guides.js";
 import { googleCorePath, googleCoreSlugs, GOOGLE_CORE_SINCE } from "../../flipper-club/src/google-core.js";
 import { REPORT_PATH, REPORT_UPDATED } from "../../flipper-club/src/sinistro.js";
@@ -69,6 +69,7 @@ const env = {
 // getModels/getDeals go through global fetch; serve the blob from memory and
 // give the deals feed an empty-but-valid answer so the bridges are exercised.
 let valuationsDoc = {};
+let partsMissing = 0;
 let archiveDoc = null;
 let marketYearDoc = null;
 const fetched = [];
@@ -81,6 +82,14 @@ globalThis.fetch = async (input, init) => {
     const cars = Object.fromEntries(Object.entries(valuationsDoc.cars || {})
       .filter(([, r]) => r.ms && yearCarsShard(r.ms) === Number(shard[1])));
     return new Response(JSON.stringify({ v: valuationsDoc.v, cars }), { status: 200 });
+  }
+  const part = /\/cars_(\d{2})\.json$/.exec(u);
+  if (part) {
+    if (partsMissing || !valuationsDoc.cars) return new Response("not found", { status: partsMissing || 404 });
+    const own = all => Object.fromEntries(Object.entries(all || {}).filter(([id]) => carShard(id) === Number(part[1])));
+    const alias = own(valuationsDoc.alias);
+    const bases = Object.fromEntries(Object.values(alias).map(([id]) => [id, valuationsDoc.cars[id]]));
+    return new Response(JSON.stringify({ v: valuationsDoc.v, cars: { ...own(valuationsDoc.cars), ...bases }, alias }), { status: 200 });
   }
   const arc = /\/archive_(\d{2})\.json$/.exec(u);
   if (arc) {
@@ -95,7 +104,8 @@ globalThis.fetch = async (input, init) => {
   if (u.includes("import.json")) return new Response(JSON.stringify(idoc), { status: 200 });
   if (u.includes("models.json")) return new Response(JSON.stringify(mdoc), { status: 200 });
   if (u.includes("hot_deals_")) return new Response(JSON.stringify({ deals: [] }), { status: 200 });
-  if (u.includes("valuations.json")) return new Response(JSON.stringify(valuationsDoc), { status: 200 });
+  if (u.endsWith("/valuations.json")) return new Response(JSON.stringify(valuationsDoc), { status: 200 });
+  if (u.includes("valuations")) return new Response("not found", { status: 404 });
   return realFetch(input, init);
 };
 
@@ -1786,6 +1796,17 @@ await check("the year-car shard hash agrees with the Python build", async () => 
   }
 });
 
+await check("the car shard hash agrees with the Python build", async () => {
+  const expected = { "JFn0I": 26,
+                     "8Q17BB": 30,
+                     "as24_de:bb920d7a-1111-4222-8333-444455556666": 13,
+                     "autoscout24:bb920d7a-1111-4222-8333-444455556666": 13,
+                     "ka_de:3470578973": 20 };
+  for (const [id, shard] of Object.entries(expected)) {
+    assert(carShard(id) === shard, `${id} → shard ${carShard(id)}, the build writes it to ${shard}`);
+  }
+});
+
 await check("an old address with impressions never lands on a 404 while its model exists", async () => {
   const slug = slugs.find(s => yearPageYears(models[s]).length);
   const unpublished = (models[slug].yr || []).map(c => Number(String(c.y).slice(0, 4)))
@@ -1930,7 +1951,11 @@ await check("a Standvirtual link to a car we priced under its OLX twin still get
     assert(page.includes("Renault Clio 1.5 dCi") && page.includes("9250"), "the twin's fair band is missing");
     assert(page.includes("8700"), "the Standvirtual asking price was replaced by the OLX one");
     assert(!page.includes("De €8990"), "the OLX twin's price track leaked onto the Standvirtual advert");
+    fetched.length = 0;
     const miss = await (await get(`/pt/avaliar?q=${encodeURIComponent("https://www.standvirtual.com/carros/anuncio/x-ID8QNONE.html")}`)).text();
+    const read = fetched.filter(u => /\/cars_|valuations/.test(u)).map(u => u.split("/").pop());
+    assert(read.join() === `cars_${String(carShard("8QNONE")).padStart(2, "0")}.json`,
+      `one advert reads ${read.join(", ")} instead of its own part`);
     assert(miss.includes("Ainda não temos este anúncio"), "an unknown advert no longer says so");
   } finally { valuationsDoc = {}; }
 });
@@ -1978,6 +2003,22 @@ await check("valuation shows up to three live comparables for the same model and
     assert(empty.includes('Preço mediano (pedido)') && !empty.includes('valuation_comparables_view'),
       "the valuation should survive an empty listings feed without counting a block");
   } finally { valuationsDoc = {}; delete env.GA4_MEASUREMENT_ID; }
+});
+
+await check("a car is read from the whole file only until its part is published", async () => {
+  valuationsDoc = { v: 3, cars: { Whole1: { t: "Carro inteiro", y: 2015, p: 9000, fm: 9500, fl: 8000, fh: 11000 } } };
+  const ask = async () => {
+    fetched.length = 0;
+    const page = await (await get("/pt/avaliar?q=Whole1")).text();
+    return { found: page.includes("Carro inteiro"), whole: fetched.some(u => u.endsWith("/valuations.json")) };
+  };
+  try {
+    for (const [status, found, whole] of [[0, true, false], [404, true, true], [503, false, false]]) {
+      partsMissing = status;
+      const got = await ask();
+      assert(got.found === found && got.whole === whole, `part answers ${status || 200}: ${JSON.stringify(got)}`);
+    }
+  } finally { partsMissing = 0; valuationsDoc = {}; }
 });
 
 await check("the dated-market tool answers what was for sale on a day", async () => {

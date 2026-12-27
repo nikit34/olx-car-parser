@@ -326,6 +326,7 @@ def _twin_aliases(active: pd.DataFrame, cars: dict) -> dict:
 
 
 YEAR_CAR_SHARDS = 32
+CAR_SHARDS = 32
 
 
 def year_car_shard(slug: str, shards: int = YEAR_CAR_SHARDS) -> int:
@@ -334,6 +335,23 @@ def year_car_shard(slug: str, shards: int = YEAR_CAR_SHARDS) -> int:
         h ^= ord(ch)
         h = (h * 0x01000193) & 0xFFFFFFFF
     return h % shards
+
+
+def car_shard(olx_id: str, shards: int = CAR_SHARDS) -> int:
+    return year_car_shard(olx_id.rsplit(":", 1)[-1], shards)
+
+
+def car_shards(valuations: dict, shards: int = CAR_SHARDS) -> list[dict]:
+    out = [{"v": valuations.get("v"), "cars": {}, "alias": {}} for _ in range(shards)]
+    cars = valuations.get("cars") or {}
+    for olx_id, rec in cars.items():
+        out[car_shard(olx_id, shards)]["cars"][olx_id] = rec
+    for olx_id, twin in (valuations.get("alias") or {}).items():
+        if twin[0] in cars:
+            shard = out[car_shard(olx_id, shards)]
+            shard["alias"][olx_id] = twin
+            shard["cars"][twin[0]] = cars[twin[0]]
+    return out
 
 
 YEAR_CAR_FIELDS = ("t", "y", "ms", "p", "fl", "fm", "fh", "km", "fu", "ct", "dom", "hb", "mf", "pc", "pq",

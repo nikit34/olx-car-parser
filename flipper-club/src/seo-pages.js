@@ -2081,15 +2081,24 @@ export function monthLabel(month) {
 export const IDX_MIN_MONTH_WEEKS = 2;
 
 export const YEAR_CAR_SHARDS = 32;
+export const CAR_SHARDS = 32;
 
-export function yearCarsShard(slug) {
+function shardOf(key, shards) {
   let h = 0x811c9dc5;
-  const s = String(slug || "");
+  const s = String(key || "");
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
     h = Math.imul(h, 0x01000193) >>> 0;
   }
-  return h % YEAR_CAR_SHARDS;
+  return h % shards;
+}
+
+export function yearCarsShard(slug) {
+  return shardOf(slug, YEAR_CAR_SHARDS);
+}
+
+export function carShard(id) {
+  return shardOf(String(id || "").split(":").pop(), CAR_SHARDS);
 }
 
 const IDX_NOTE_COVERAGE_2026_09 = "Entre 28 de agosto e 2 de setembro, passámos a reconhecer mais marcas, modelos e anos nos anúncios e deixámos de retirar um modelo do índice quando a amostra fica ligeiramente abaixo do mínimo. Por isso, nas semanas de setembro, o crescimento do número de anúncios e de modelos reflete sobretudo o alargamento da cobertura, e não um aumento da oferta. A variação semanal do preço mediano também é afetada pela entrada destes modelos no cálculo.";

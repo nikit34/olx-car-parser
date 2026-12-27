@@ -288,6 +288,62 @@ def test_year_car_shards_split_every_car_into_its_models_shard():
         "ms": "volkswagen-golf", "y": 2015, "p": 9000, "fm": 10000}
 
 
+CAR_PARITY = {"JFn0I": 26,
+              "8Q17BB": 30,
+              "as24_de:bb920d7a-1111-4222-8333-444455556666": 13,
+              "autoscout24:bb920d7a-1111-4222-8333-444455556666": 13,
+              "ka_de:3470578973": 20}
+
+
+def test_car_shard_matches_the_worker():
+    from src.analytics.valuations import car_shard
+    assert {i: car_shard(i) for i in CAR_PARITY} == CAR_PARITY
+
+
+def test_car_shards_answer_every_id_from_its_own_part():
+    from src.analytics.valuations import CAR_SHARDS, car_shard, car_shards
+    cars = {f"Car{i}": {"y": 2015, "p": 9000 + i, "fm": 10000, "ph": [[1, 9500]]} for i in range(200)}
+    alias = {f"8QT{i}": [f"Car{i}", 9100, 1] for i in range(50)}
+    alias["8QGONE"] = ["Missing", 9100, 1]
+    shards = car_shards({"v": 3, "cars": cars, "alias": alias})
+    assert len(shards) == CAR_SHARDS
+    assert all(s["v"] == 3 for s in shards)
+    for olx_id, rec in cars.items():
+        assert shards[car_shard(olx_id)]["cars"][olx_id] == rec
+    for i in range(50):
+        part = shards[car_shard(f"8QT{i}")]
+        assert part["alias"][f"8QT{i}"] == [f"Car{i}", 9100, 1]
+        assert part["cars"][f"Car{i}"] == cars[f"Car{i}"]
+    assert not any("8QGONE" in s["alias"] for s in shards)
+    assert max(len(s["cars"]) for s in shards) < 30
+
+
+def test_car_shards_of_a_file_without_twins_or_cars():
+    from src.analytics.valuations import CAR_SHARDS, car_shards
+    assert car_shards({"v": 3}) == [{"v": 3, "cars": {}, "alias": {}}] * CAR_SHARDS
+
+
+def test_the_build_writes_the_files_the_worker_reads(tmp_path):
+    import json
+
+    from scripts.build_dashboard_data import _write_shards
+    from src.analytics.valuations import CAR_SHARDS, YEAR_CAR_SHARDS, car_shard, year_car_shard
+    rec = {"t": "Citroën C3", "ms": "citroen-c3", "y": 2015, "p": 9000, "fm": 10000, "imp": 1}
+    sizes = {}
+    _write_shards(tmp_path, {"v": 3, "cars": {"JFn0I": rec}, "alias": {"8Q17BB": ["JFn0I", 9100, 1]}}, sizes)
+    assert set(sizes) == {p.name for p in tmp_path.iterdir()} == (
+        {f"cars_{i:02d}.json" for i in range(CAR_SHARDS)}
+        | {f"yearcars_{i:02d}.json" for i in range(YEAR_CAR_SHARDS)})
+
+    def read(name):
+        return json.loads((tmp_path / name).read_text())
+
+    assert read(f"cars_{car_shard('JFn0I'):02d}.json")["cars"]["JFn0I"] == rec
+    assert read(f"cars_{car_shard('8Q17BB'):02d}.json")["alias"] == {"8Q17BB": ["JFn0I", 9100, 1]}
+    year = read(f"yearcars_{year_car_shard('citroen-c3'):02d}.json")["cars"]["JFn0I"]
+    assert year == {k: v for k, v in rec.items() if k != "imp"}
+
+
 class TestTwinAliases:
     def _pair(self, sv_price=9000, district_b="Porto", km_b=150000):
         rows = pd.concat([

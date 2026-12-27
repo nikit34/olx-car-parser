@@ -117,6 +117,10 @@ class TestOptionalCountryBlobs:
         assert not set(audit_release.INTL_ASSETS) & audit_release.expected()
         assert "hot_deals_de_all.json" in audit_release.INTL_ASSETS
 
+    def test_the_parts_the_worker_reads_are_watched(self):
+        assert {"cars_00.json", "cars_31.json"} <= audit_release.expected()
+        assert {"cars_de_00.json", "cars_it_31.json"} <= set(audit_release.INTL_ASSETS)
+
     def test_missing_country_blobs_are_noticed_but_pass(self, complete, capsys):
         assert audit_release.main([]) == 0
         out = capsys.readouterr().out

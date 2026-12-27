@@ -33,7 +33,7 @@ from scripts.build_stlite_bundle import WITNESS_FILES  # noqa: E402
 from scripts.release_chunks import REPO, TAG, manifest_name, publish  # noqa: E402
 from scripts.release_chunks import _get, BASE_URL  # noqa: E402
 from src.analytics.market_year import MARKET_YEAR  # noqa: E402
-from src.analytics.valuations import YEAR_CAR_SHARDS  # noqa: E402
+from src.analytics.valuations import CAR_SHARDS, YEAR_CAR_SHARDS  # noqa: E402
 
 WORKER_ASSETS = (
     "hot_deals_all.json",
@@ -43,7 +43,8 @@ WORKER_ASSETS = (
     "valuations.json",
     "models.json",
     "brands_models.json",
-) + tuple(f"yearcars_{i:02d}.json" for i in range(YEAR_CAR_SHARDS)) + tuple(
+) + tuple(f"cars_{i:02d}.json" for i in range(CAR_SHARDS)) + tuple(
+    f"yearcars_{i:02d}.json" for i in range(YEAR_CAR_SHARDS)) + tuple(
     f"archive_{i:02d}.json" for i in range(YEAR_CAR_SHARDS)) + (f"market_year_{MARKET_YEAR}.json",)
 MODEL_ARTIFACTS = (
     "price_metrics.json",
@@ -56,7 +57,8 @@ INTL_COUNTRIES = ("de", "fr", "it")
 INTL_ASSETS = tuple(
     name.format(cc=cc)
     for cc in INTL_COUNTRIES
-    for name in ("models_{cc}.json", "valuations_{cc}.json", "hot_deals_{cc}_all.json")
+    for name in ("models_{cc}.json", "valuations_{cc}.json", "hot_deals_{cc}_all.json",
+                 *(f"cars_{{cc}}_{i:02d}.json" for i in range(CAR_SHARDS)))
 )
 SEARCH_DIRS = ("data/dashboard", "data/hot_deals", "data/intl", "data")
 STALE_AFTER_HOURS = 36

@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import worker from "../../flipper-club/src/index.js";
-import { yearPageYears } from "../../flipper-club/src/seo-pages.js";
+import { carShard, yearPageYears } from "../../flipper-club/src/seo-pages.js";
 import { googleCorePath } from "../../flipper-club/src/google-core.js";
 import { LOCALES, KEYS, missingKeys, fmtEurL, fmtKmL } from "../../flipper-club/src/i18n.js";
 
@@ -120,10 +120,14 @@ globalThis.fetch = async (input, init) => {
     if (u.includes(`hot_deals_${code}_all.json`)) {
       return json({ deals: dealsFor(code), built_at: ddoc.built_at });
     }
-    if (u.includes(`valuations_${code}.json`)) return json({ v: 1, cars: carsFor(code) });
+    const part = new RegExp(`/cars_${code}_(\\d{2})\\.json$`).exec(u);
+    if (part) {
+      return json({ v: 3, cars: Object.fromEntries(
+        Object.entries(carsFor(code)).filter(([id]) => carShard(id) === Number(part[1]))) });
+    }
   }
   if (u.includes("hot_deals_")) return json({ deals: [] });
-  if (u.includes("valuations")) return json({ cars: {} });
+  if (u.includes("/cars_")) return json({ cars: {} });
   if (u.includes("import.json")) return json({ built_at: ddoc.built_at, models: {} });
   return realFetch(input, init);
 };
@@ -331,7 +335,7 @@ await check("the valuation page works as a form and as a link lookup on every ma
 
     const bareId = await get(`${m.avaliar}?q=abc-uuid`);
     assert((await bareId.text()).includes("Volkswagen Golf 1.6 TDI Comfortline"),
-      `${code}: a bare listing id does not resolve against its own valuations blob`);
+      `${code}: a bare listing id does not resolve against its own market`);
 
     const missUrl = `https://www.autoscout24.${code}${ADVERT_PATH[code]}x-${MISS_UUID}`;
     const miss = await get(`${m.avaliar}?q=${encodeURIComponent(missUrl)}`);

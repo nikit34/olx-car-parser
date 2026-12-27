@@ -426,7 +426,7 @@ def build_country(cc: str, session, out_dir: Path, *, min_models: int = DEFAULT_
     from src.analytics.computed_columns import enrich_listings
     from src.analytics.liquidity import build_liquidity, page_records, sell_speed_frame
     from src.analytics.turnover import compute_turnover_stats
-    from src.analytics.valuations import build_valuations
+    from src.analytics.valuations import build_valuations, car_shards
     from scripts.build_dashboard_data import _model_quality
 
     cc = cc.upper()
@@ -523,6 +523,9 @@ def build_country(cc: str, session, out_dir: Path, *, min_models: int = DEFAULT_
         if size is not None:
             sizes[f"valuations_{lc}.json"] = size
             _log(cc, f"valuations: {rows['valuations']} cars ({size / 1e6:.2f} MB)")
+            for i, shard in enumerate(car_shards(valuations)):
+                name = f"cars_{lc}_{i:02d}.json"
+                sizes[name] = _dump_json(out_dir / name, shard, cc)
 
     rows["hot_deals"] = 0
     if signals_ok:

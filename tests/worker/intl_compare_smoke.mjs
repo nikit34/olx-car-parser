@@ -54,7 +54,7 @@ globalThis.fetch = async (input, init) => {
   }
   if (u.includes("models.json")) return new Response("not found", { status: 404 });
   if (u.includes("hot_deals_")) return json({ deals: [] });
-  if (u.includes("valuations")) return json({ cars: {} });
+  if (u.includes("/cars_")) return json({ cars: {} });
   if (u.includes("import.json")) return json({ built_at: ddoc.built_at, models: {} });
   return realFetch(input, init);
 };

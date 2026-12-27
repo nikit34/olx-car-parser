@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { gzipSync } from "node:zlib";
 import worker from "../../flipper-club/src/index.js";
+import { gzipSync } from "node:zlib";
+import { carShard } from "../../flipper-club/src/seo-pages.js";
 import { LOCALES, PLATFORMS, parseListing, setMarketSources, fmtEurL } from "../../flipper-club/src/i18n.js";
 
 const HOST = "carsbuyer.org";
@@ -49,7 +50,8 @@ const deal = code => ({
 });
 
 let withSources = true;
-let compressed = true;
+let split = true;
+const read = [];
 globalThis.fetch = async input => {
   const u = typeof input === "string" ? input : input.url;
   for (const code of ["de", "fr", "it"]) {
@@ -60,13 +62,25 @@ globalThis.fetch = async input => {
       return Response.json({ deals: ADVERT[code] ? [deal(code)] : [], built_at: ddoc.built_at });
     }
     if (u.includes(`valuations_${code}.json`)) {
-      if (u.endsWith(".gz") !== compressed) return new Response("Not Found", { status: 404 });
+      read.push(u);
+      if (split || !u.endsWith(".gz")) return new Response("Not Found", { status: 404 });
+      return new Response(gzipSync(JSON.stringify({ v: 3, cars: { [`as24_${code}:${UUID}`]: RECORD } })));
+    }
+    const part = new RegExp(`/cars_${code}_(\\d{2})\\.json$`).exec(u);
+    if (part) {
+      read.push(u);
+      if (!split) return new Response("Not Found", { status: 404 });
       const own = `as24_${code}:${UUID}`;
       const cars = { [own]: RECORD, [`as24_${code}:${RARE}`]: { ...RECORD, ms: "volkswagen-no-such-model" } };
       if (code === "de") cars[`autoscout24:${WEEKLY}`] = { ...RECORD, t: undefined, p: 13100 };
       if (KEY[code]) cars[KEY[code]] = { ...RECORD, p: 12500 };
-      const doc = { v: 3, cars, alias: COPY[code] ? { [COPY[code]]: [own, 12100, 0] } : undefined };
-      return compressed ? new Response(gzipSync(JSON.stringify(doc))) : Response.json(doc);
+      const here = id => carShard(id) === Number(part[1]);
+      const doc = { v: 3, cars: Object.fromEntries(Object.entries(cars).filter(([id]) => here(id))), alias: {} };
+      if (COPY[code] && here(COPY[code])) {
+        doc.alias[COPY[code]] = [own, 12100, 0];
+        doc.cars[own] = RECORD;
+      }
+      return Response.json(doc);
     }
   }
   return Response.json({ deals: [], cars: {}, models: {} });
@@ -133,16 +147,31 @@ await check("a pasted link is recognised by the site it comes from", async () =>
   }
 });
 
-await check("a car is valued whether the release carries the market compressed or whole", async () => {
-  for (const state of [true, false]) {
-    compressed = state;
-    try {
-      for (const code of ["de", "fr", "it"]) {
-        const html = await ask(code, UUID);
-        assert(html.includes(fmtEurL(LOCALES[code], 14200)),
-          `${code}: no answer from the ${state ? "compressed" : "whole"} file`);
-      }
-    } finally { compressed = true; }
+await check("one car reads its own part of the market and never the whole file", async () => {
+  for (const code of ["de", "fr", "it"]) {
+    read.length = 0;
+    const html = await ask(code, UUID);
+    assert(html.includes(fmtEurL(LOCALES[code], 14200)), `${code}: no answer`);
+    const own = `cars_${code}_${String(carShard(`as24_${code}:${UUID}`)).padStart(2, "0")}.json`;
+    assert(read.map(u => u.split("/").pop()).join() === own, `${code}: read ${read.join(", ")}`);
+  }
+});
+
+await check("a car is still valued from the whole file until the parts are published", async () => {
+  split = false;
+  try {
+    for (const code of ["de", "fr", "it"]) {
+      assert((await ask(code, UUID)).includes(fmtEurL(LOCALES[code], 14200)), `${code}: no answer`);
+    }
+  } finally { split = true; }
+});
+
+await check("the page of a car in the feed does not read the valuations", async () => {
+  for (const [code, path] of [["de", "/de/auto"], ["fr", "/fr/voiture"]]) {
+    read.length = 0;
+    const html = await page(`${path}?olx_id=${encodeURIComponent(KEY[code])}`);
+    assert(html.includes(fmtEurL(LOCALES[code], 11900)), `${code}: the car page did not open`);
+    assert(!read.length, `${code}: read ${read.join(", ")}`);
   }
 });
 

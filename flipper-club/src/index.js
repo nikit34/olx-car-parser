@@ -61,7 +61,7 @@ import {
   setWave, waveSlugs, publishedYearPages, publishedDepreciation, publishedPairs, publishedFacets,
   setSnippetTest, snippetArm,
   DUELS, duel, duelByPath, duelJson, duelSlugs, duelsFor, publishedDuel,
-  renderDuelPage, renderDuelHub, yearCarsShard,
+  renderDuelPage, renderDuelHub, carShard, yearCarsShard,
 } from "./seo-pages.js";
 import { GUIDES, GUIDES_UPDATED, GUIDES_HUB_UPDATED, guideBySlug, guideBlock, renderGuide, renderGuidesHub } from "./guides.js";
 import {
@@ -569,15 +569,13 @@ async function handleAvaliar(request, env, url) {
 
   // Paste-a-link path (an existing OLX listing).
   let rec = null, olxId = null, sourceUrl = null, norms = null;
-  let valuationDoc = null, twinId = null;
+  let foundId = null;
   if (query) {
     olxId = parseOlxId(query);
     if (/^https?:\/\//i.test(query)) sourceUrl = query;
     if (olxId) {
-      valuationDoc = await getValuations(env);
-      rec = valuationDoc?.cars[olxId] || null;
-      const twin = rec ? null : twinRecord(valuationDoc, olxId);
-      if (twin) ({ id: twinId, rec } = twin);
+      const found = await findCar(env, [olxId]);
+      if (found) ({ id: foundId, rec } = found);
     }
   }
 
@@ -602,7 +600,7 @@ async function handleAvaliar(request, env, url) {
     });
   }
   const comparables = rec
-    ? valuationComparables(valuationDoc, rec.ms, rec.y, rec, [olxId, twinId])
+    ? valuationComparables(rec.ms ? await getYearCars(env, rec.ms) : null, rec.ms, rec.y, rec, [olxId, foundId])
     : spec ? valuationComparables(await getYearCars(env, spec.slug), spec.slug, spec.year) : [];
   return html(renderAvaliar({
     rec, olxId, sourceUrl, query, models, spec, comparables, depositCount: null, norms,
@@ -1683,10 +1681,7 @@ async function intlAvaliar(request, env, url, loc) {
   const listing = parseListing(loc, query);
   let rec = null;
   if (listing) {
-    const doc = await getValuations(env, loc.country);
-    for (const key of listingKeys(listing.key)) {
-      rec = rec || doc?.cars?.[key] || twinRecord(doc, key)?.rec || null;
-    }
+    rec = (await findCar(env, listingKeys(listing.key), loc.country))?.rec || null;
   }
   const c = await intlCorpus(env, loc);
   const models = c ? c.models : null;
@@ -1728,12 +1723,9 @@ async function intlCar(env, url, loc) {
   if (degraded) return intlUnavailable(loc, url.host, "info.deals_unavailable");
   const deal = (deals || []).find(d => String(d.olx_id) === id);
   if (!deal) return redirect(ihref(loc, "mercado"), 302);
-  const doc = await getValuations(env, loc.country);
-  const cars = (doc && doc.cars) ? doc.cars : doc;
-  const rec = (cars && cars[String(deal.olx_id)]) || null;
   const c = await intlCorpus(env, loc);
   return publicHtml(renderIntlCar({
-    loc, host: url.host, deal, rec, builtAt: builtAt || (c && c.builtAt),
+    loc, host: url.host, deal, builtAt: builtAt || (c && c.builtAt),
   }));
 }
 
@@ -2752,6 +2744,36 @@ async function getValuations(env, country = null) {
     } catch (err) {
       console.warn("valuations fetch error", url, err && err.message);
     }
+  }
+  return null;
+}
+
+async function getCarShard(env, id, country = null) {
+  const cc = country ? `${String(country).toLowerCase()}_` : "";
+  const url = `${HOT_DEALS_BASE}/cars_${cc}${String(carShard(id)).padStart(2, "0")}.json`;
+  try {
+    const r = await fetch(url, {
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 300, "300-399": 0, "400-499": 0, "500-599": 0 } },
+    });
+    if (!r.ok) {
+      console.warn(`car shard fetch ${url} → ${r.status}`);
+      return r.status === 404 ? await getValuations(env, country) : null;
+    }
+    const data = await r.json();
+    return data && data.cars ? data : null;
+  } catch (err) {
+    console.warn("car shard fetch error", url, err && err.message);
+    return null;
+  }
+}
+
+async function findCar(env, ids, country = null) {
+  const doc = await getCarShard(env, ids[0], country);
+  for (const id of ids) {
+    const rec = doc?.cars[id];
+    if (rec) return { id, rec };
+    const twin = twinRecord(doc, id);
+    if (twin) return twin;
   }
   return null;
 }
