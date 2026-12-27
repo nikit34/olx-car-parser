@@ -281,15 +281,21 @@ def _seen_recently(merged: pd.DataFrame, cc: str) -> pd.DataFrame:
     keep, so a row nobody has seen inside ``MAX_UNSEEN_DAYS`` does not reach the
     feed. It stays in the corpus: the medians it feeds are a statement about a
     period, not about this minute.
+
+    Nor does a car of the weekly import benchmark. Every published deal is
+    looked for again each night, and nobody goes back for that one.
     """
+    from src.countries import platforms_for
+
     if merged.empty or "last_scraped_at" not in merged.columns:
         return merged
     seen = pd.to_datetime(merged["last_scraped_at"], utc=True, errors="coerce")
     cutoff = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=MAX_UNSEEN_DAYS)
-    fresh = merged[seen >= cutoff]
+    weekly = tuple(f"{p.source}:" for p in platforms_for(cc) if p.legacy)
+    fresh = merged[(seen >= cutoff) & ~merged["olx_id"].str.startswith(weekly)]
     if len(fresh) != len(merged):
         _log(cc, f"deal feed: {len(merged) - len(fresh)} of {len(merged)} signals "
-                 f"last confirmed over {MAX_UNSEEN_DAYS}d ago — held back")
+                 f"not confirmed within {MAX_UNSEEN_DAYS}d — held back")
     return fresh
 
 

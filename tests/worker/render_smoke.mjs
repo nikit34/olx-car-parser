@@ -483,10 +483,24 @@ check("every import page renders and adds up on the page", () => {
         `${slug} ${c.y}: the landed cost does not equal the printed parts`);
       assert(c.gl === c.ptm - c.lh, `${slug} ${c.y}: the saving is not the difference shown`);
     }
+    const [from, to] = rec.seen;
+    const read = from === to ? to : `de ${from} a ${to}`;
+    assert(html.includes(`Recolhido: Alemanha ${read}, Portugal até ${idoc.built_at.slice(0, 10)}`)
+           && html.includes(`data-updated="${to}"`), `${slug}: German prices of ${read} pass for today's`);
     const json = importJson(rec, slug, idoc.costs, { host: HOST, builtAt: idoc.built_at });
+    assert(json.de_collected.from === from && json.de_collected.to === to, `${slug}: JSON twin drops the dates`);
     assert(json.years.length === rec.yr.length, `${slug}: JSON twin lost a year`);
     assert(json.caveat.includes("asking prices"), `${slug}: JSON twin drops the caveat`);
   }
+});
+
+check("an import page that does not know when Germany was read does not name a day", () => {
+  const slug = importSlugs(idoc)[0];
+  const { seen, ...rec } = idoc.models[slug];
+  const html = renderImportPage({ rec, slug, costs: idoc.costs, host: HOST, depositCount: 0, builtAt: idoc.built_at });
+  assert(html.includes("Recolhido: Alemanha n/d, Portugal até ") && html.includes('data-updated=""'),
+    "the build day stands in for the day the German prices were read");
+  assert(importJson(rec, slug, idoc.costs, { host: HOST }).de_collected === null, "the JSON twin invents dates");
 });
 
 check("a model that loses money says so instead of hiding the row", () => {

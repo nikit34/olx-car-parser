@@ -132,6 +132,10 @@ def build_import_pages(pt_listings: pd.DataFrame, de_listings: pd.DataFrame,
     German sample, a Portuguese sample and a taxable subsample on the German
     side. Everything else — a model Germany sells and we do not, a year we have
     and Germany does not — is simply absent.
+
+    Only German cars still on sale count. ``seen`` is the first and the last day
+    their prices were read, because the two sides are not read on the same day:
+    Portugal several times a day, a German model-year once in a few weeks.
     """
     now_year = now_year or time.gmtime().tm_year
     lo_fees, hi_fees = fees_band()
@@ -144,7 +148,10 @@ def build_import_pages(pt_listings: pd.DataFrame, de_listings: pd.DataFrame,
     if not pt_med:
         return doc
 
-    de = de_listings.copy()
+    de = de_listings
+    if "is_active" in de.columns:
+        de = de[de["is_active"] != False]  # noqa: E712
+    de = de.copy()
     de["_p"] = pd.to_numeric(de.get("price_eur"), errors="coerce")
     de["_y"] = pd.to_numeric(de.get("year"), errors="coerce")
     de = de.dropna(subset=["_p", "_y"])
@@ -204,6 +211,11 @@ def build_import_pages(pt_listings: pd.DataFrame, de_listings: pd.DataFrame,
             "med_gap": int(round(float(np.median([c["gl"] for c in cells])))),
             "isv_med": int(round(float(np.median([c["isv"] for c in cells])))),
         }
+        if "read_at" in grp.columns:
+            shown = grp.loc[grp["_y"].isin([c["y"] for c in cells]), "read_at"]
+            seen = pd.to_datetime(shown, errors="coerce").dropna()
+            if len(seen):
+                rec["seen"] = [f"{day:%Y-%m-%d}" for day in (seen.min(), seen.max())]
         km_pairs = [(c["dkm"], c["ptkm"]) for c in cells
                     if c.get("dkm") and c.get("ptkm")]
         if km_pairs:

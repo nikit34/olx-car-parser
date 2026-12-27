@@ -16,7 +16,9 @@ import pandas as pd
 from src.storage.repository import (
     deactivate_import_missing,
     get_country_listings_df,
+    get_import_listings_df,
     get_listings_df,
+    retire_import_listings,
     upsert_import_listings,
     upsert_listing,
 )
@@ -105,6 +107,19 @@ class TestCountryListingsFrame:
         assert set(fr["source"]) == {"as24_fr"} and len(fr) == 3
         assert get_country_listings_df(db_session, "IT").empty
         assert set(get_listings_df(db_session)["olx_id"]) == {"test-001"}
+
+    def test_a_weekly_car_counts_while_it_is_on_sale_and_nobody_else_has_it(self, db_session):
+        """The weekly crawl reads the same site, so one advert can be in both."""
+        weekly = _rows("autoscout24", n=4)
+        weekly[0]["external_id"], weekly[1]["external_id"] = "de-0", "de-1"
+        upsert_import_listings(db_session, _rows() + weekly)
+        retire_import_listings(db_session, "as24_de", ["de-1"])
+        retire_import_listings(db_session, "autoscout24", ["autoscout24-3"])
+        de = get_country_listings_df(db_session, "DE")
+        assert set(de["olx_id"]) == {"as24_de:de-0", "as24_de:de-1",
+                                     "autoscout24:de-1", "autoscout24:autoscout24-2"}
+        assert list(de.index) == [0, 1, 2, 3]
+        assert len(get_import_listings_df(db_session)) == 4, "the import pages still see them all"
 
     def test_the_code_is_case_insensitive(self, db_session):
         upsert_import_listings(db_session, _rows())

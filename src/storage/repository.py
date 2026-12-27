@@ -1972,6 +1972,10 @@ def get_import_listings_df(session: Session,
     the district column it shares a meaning with. Keeping the frame's shape is
     deliberate — the storage changed, the question the import pages ask did
     not.
+
+    ``read_at`` is the day the price was read. ``last_seen_at`` answers that
+    only for rows stored before readings were stamped, because any update of a
+    row moves it.
     """
     q = session.query(Listing)
     if source is not None:
@@ -1983,7 +1987,7 @@ def get_import_listings_df(session: Session,
     latest_sub = (
         session.query(PriceSnapshot.listing_id,
                       func.max(PriceSnapshot.scraped_at).label("max_at"))
-        .filter(PriceSnapshot.listing_id.in_([r.id for r in rows]))
+        .filter(PriceSnapshot.listing_id.in_(q.with_entities(Listing.id).scalar_subquery()))
         .group_by(PriceSnapshot.listing_id)
         .subquery()
     )
@@ -2023,6 +2027,7 @@ def get_import_listings_df(session: Session,
             "photo_count": r.photo_count, "image_url": r.image_url,
             "is_active": r.is_active, "deactivated_at": r.deactivated_at,
             "first_seen_at": r.first_seen_at, "last_seen_at": r.last_seen_at,
+            "read_at": r.last_scraped_at or r.last_seen_at,
         })
     return pd.DataFrame(out)
 
@@ -2036,5 +2041,17 @@ def get_country_listings_df(session: Session, country_code: str) -> pd.DataFrame
     function because the call sites read as a question about a country, and
     because it is the place to put anything a foreign corpus ever needs doing
     to it that the home market does not.
+
+    What Germany needs is care with the weekly import benchmark, which reads a
+    model-year once in a few weeks. Its car counts while it is on sale and the
+    nightly crawl does not have the same advert. One that it lost sight of is
+    left out, because the day it went is unknown and would pass for a selling
+    time.
     """
-    return get_listings_df(session, country_code=str(country_code).upper())
+    from src.countries import PLATFORMS
+
+    frame = get_listings_df(session, country_code=str(country_code).upper())
+    weekly = frame["source"].isin([p.source for p in PLATFORMS.values() if p.legacy])
+    on_sale = frame["is_active"] == True  # noqa: E712
+    nightly = frame.loc[on_sale & ~weekly, "external_id"]
+    return frame[~weekly | (on_sale & ~frame["external_id"].isin(nightly))].reset_index(drop=True)

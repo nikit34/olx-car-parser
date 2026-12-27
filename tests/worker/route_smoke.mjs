@@ -342,6 +342,9 @@ await check("the import pages exist only where both markets have the same year",
   assert(hub.status === 200, `/pt/importar → ${hub.status}`);
   const hubBody = await hub.text();
   assert(hubBody.includes(`href="/pt/importar/${slugs[0]}"`), "hub does not link its models");
+  const days = slugs.flatMap(slug => idoc.models[slug].seen).sort();
+  assert(hubBody.includes(`Recolhido: Alemanha de ${days[0]} a ${days[days.length - 1]}, Portugal até `),
+    "hub does not say when the German prices were read");
 
   const r = await get(`/pt/importar/${slugs[0]}`);
   assert(r.status === 200, `/pt/importar/${slugs[0]} → ${r.status}`);

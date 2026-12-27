@@ -260,6 +260,17 @@ class TestManners:
         found = client.model_year("bmw", "320", 2016, max_pages=5)
         assert len(found) == 1 and client.spent == 1
 
+    def test_a_model_the_site_does_not_know_is_not_a_year_without_cars(self):
+        def handler(request):
+            if "/a3-sportback" in request.url.path:
+                return httpx.Response(404)
+            return httpx.Response(200, text=_page([], results=0, pages=0))
+
+        client = AutoScoutClient(config=AutoScoutConfig(budget=10, delay_min=0, delay_max=0))
+        client._client = httpx.Client(transport=httpx.MockTransport(handler))
+        assert client.model_year("audi", "a3-sportback", 2016) is None
+        assert client.model_year("audi", "a3", 2016) == []
+
 
 class TestPortugueseNamesOnAutoScout:
     """Portugal names a body type as a model; AutoScout24 does not."""

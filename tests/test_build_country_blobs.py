@@ -617,6 +617,13 @@ class TestWhatTheCrawlCadenceCannotSupport:
         kept = bcb._seen_recently(merged, "DE")
         assert list(kept["olx_id"]) == ["as24_de:1"]
 
+    def test_a_weekly_car_is_never_offered(self):
+        """Each night the published deals are looked for again, except that one."""
+        for cc, ids in (("DE", ["as24_de:1", "ka_de:1"]), ("FR", ["as24_fr:1", "pv_fr:1"])):
+            merged = pd.DataFrame({"olx_id": [*ids, "autoscout24:1"] if cc == "DE" else ids,
+                                   "last_scraped_at": pd.Timestamp.now(tz="UTC")})
+            assert list(bcb._seen_recently(merged, cc)["olx_id"]) == ids
+
     def test_a_frame_without_the_column_is_left_alone(self):
         merged = pd.DataFrame([{"olx_id": "as24_de:1"}])
         assert len(bcb._seen_recently(merged, "DE")) == 1

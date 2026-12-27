@@ -1066,18 +1066,21 @@ class AutoScoutClient:
         return parse_search(html, self.config.tld)
 
     def model_year(self, make: str, model: str, year: int, *, max_pages: int = 1,
-                   body: str | None = None) -> list[DeListing]:
-        """Every listing we are willing to read for one model in one year."""
-        found: list[DeListing] = []
+                   body: str | None = None) -> list[DeListing] | None:
+        """Every listing we are willing to read for one model in one year.
+
+        None when not even the first page was read, which is how the site
+        answers a model it does not know. An empty list is an answer too: the
+        model exists and none of that year is for sale.
+        """
+        found: list[DeListing] | None = None
         for page in range(1, max(1, min(max_pages, MAX_PAGE)) + 1):
             html = self.fetch(search_path(make, model, year=year, page=page,
                                           country=self.config.country, body=body))
             if html is None:
                 break
             listings, meta = parse_search(html, self.config.tld)
-            if not listings:
-                break
-            found.extend(listings)
-            if page >= (meta.get("pages") or 1):
+            found = [*(found or []), *listings]
+            if not listings or page >= (meta.get("pages") or 1):
                 break
         return found

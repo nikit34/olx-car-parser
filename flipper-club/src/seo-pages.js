@@ -701,10 +701,11 @@ export function modelInsights(rec, stats) {
  */
 export function provenance({ n, builtAt, measure = "Preço pedido em anúncios ativos (mediana e P25-P75)",
                              unit = "anúncios ativos", measureId = "asking-price-median",
-                             source = "OLX Portugal e Standvirtual", extra = "", frozen = false }) {
+                             source = "OLX Portugal e Standvirtual", extra = "", frozen = false,
+                             collected = null }) {
   const day = (builtAt || "").slice(0, 10);
   return `<p class="mono fc-prov" data-sample="${n != null ? n : ""}" data-updated="${escapeHtml(day)}" data-measure="${escapeHtml(measureId)}" data-source="${escapeHtml(source)}">`
-    + `Amostra: ${n != null ? fmtNum(n) + " " + escapeHtml(unit) : "n/d"} · Recolhido até: ${day || "n/d"} · Medida: ${escapeHtml(measure)} · Fonte: ${escapeHtml(source)}${extra ? " · " + extra : ""}`
+    + `Amostra: ${n != null ? fmtNum(n) + " " + escapeHtml(unit) : "n/d"} · ${collected ? escapeHtml(collected) : `Recolhido até: ${day || "n/d"}`} · Medida: ${escapeHtml(measure)} · Fonte: ${escapeHtml(source)}${extra ? " · " + extra : ""}`
     + (frozen
       ? ` · Registo permanente: este número não volta a mudar`
       : ` · Este número muda: para o citar com data, usa o <a href="/pt/historico" style="color:inherit;text-decoration:underline;">arquivo semanal</a>`)
@@ -3471,6 +3472,16 @@ function importVerdict(rec) {
   return { wins, total: cells.length, best, worst, always: wins === cells.length, never: wins === 0 };
 }
 
+function importProvenance({ n, seen, builtAt, measure }) {
+  const [from, to] = seen || [];
+  const german = !to ? "n/d" : from === to ? to : `de ${from} a ${to}`;
+  return provenance({
+    n, builtAt: to, measure, unit: "anúncios alemães", measureId: "import-landed-cost",
+    source: "AutoScout24 (Alemanha) e OLX (Portugal)",
+    collected: `Recolhido: Alemanha ${german}, Portugal até ${(builtAt || "").slice(0, 10) || "n/d"}`,
+  });
+}
+
 export function importJson(rec, slug, costs, { host, builtAt } = {}) {
   return {
     slug, brand: rec.b, model: rec.m,
@@ -3487,6 +3498,7 @@ export function importJson(rec, slug, costs, { host, builtAt } = {}) {
       pt_asking_median: c.ptm,
       saving_low_eur: c.gl, saving_high_eur: c.gh,
     })),
+    de_collected: rec.seen ? { from: rec.seen[0], to: rec.seen[1] } : null,
     updated: builtAt || null,
     licence: licenseUrl(host),
     caveat: "asking prices on both sides, not transaction prices; the ISV is our own estimate from each German listing's CO2, engine size and first registration",
@@ -3542,9 +3554,8 @@ export function renderImportPage({ guides = "", rec, slug, costs, stats, hasMode
           <div class="fc-stat"><div class="k">ISV MEDIANO</div><div class="v">${fmtEur(rec.isv_med != null ? rec.isv_med : cells[0].isv)}</div><div class="s">calculado por anúncio</div></div>
           ${lo != null ? `<div class="fc-stat"><div class="k">RESTO DA CONTA</div><div class="v">${fmtEur(lo)}+</div><div class="s">até ${fmtEur(hi)} sem o ISV</div></div>` : ""}
         </div>
-        ${provenance({ n: rec.nde, builtAt, unit: "anúncios alemães", source: "AutoScout24 (Alemanha); OLX Portugal e Standvirtual", measureId: "import-landed-cost",
-                       source: "AutoScout24 (Alemanha) e OLX (Portugal)",
-                       measure: "Preço pedido na Alemanha + ISV estimado + custos de legalização, contra o preço pedido em Portugal" })}
+        ${importProvenance({ n: rec.nde, seen: rec.seen, builtAt,
+                             measure: "Preço pedido na Alemanha + ISV estimado + custos de legalização, contra o preço pedido em Portugal" })}
       </div>
     </div>
     <section class="section fc-wrap">
@@ -3644,6 +3655,7 @@ export function renderImportHub({ rows, costs, host, depositCount, builtAt }) {
       <td class="mut">${fmtNum(r.nde)}</td>
       <td class="mut">${fmtNum(r.npt)}</td></tr>`).join("");
   const winners = rows.filter(r => r.med_gap > 0).length;
+  const days = rows.flatMap(r => r.seen || []).sort();
   const body = crumbs([{ name: "Início", href: "/pt" }, { name: "Importar" }]) + `
     <section class="section fc-wrap" style="padding-top:16px;">
       <h1 class="fc-h1">Importar da Alemanha: em que modelos a conta fecha</h1>
@@ -3652,10 +3664,9 @@ export function renderImportHub({ rows, costs, host, depositCount, builtAt }) {
       <div class="fc-scroll"><table class="fc-tbl">
         <thead><tr><th>Modelo</th><th>Diferença mediana</th><th>Anos a favor</th><th>Anúncios DE</th><th>Anúncios PT</th></tr></thead>
         <tbody>${tr}</tbody></table></div>
-      ${provenance({ n: rows.reduce((s, r) => s + (r.nde || 0), 0), builtAt, unit: "anúncios alemães", source: "AutoScout24 (Alemanha); OLX Portugal e Standvirtual",
-                     measureId: "import-landed-cost",
-                     source: "AutoScout24 (Alemanha) e OLX (Portugal)",
-                     measure: "Preço pedido na Alemanha + ISV estimado + legalização, contra o preço pedido em Portugal" })}
+      ${importProvenance({ n: rows.reduce((s, r) => s + (r.nde || 0), 0), builtAt,
+                           seen: days.length ? [days[0], days[days.length - 1]] : null,
+                           measure: "Preço pedido na Alemanha + ISV estimado + legalização, contra o preço pedido em Portugal" })}
       <p class="fc-p" style="margin-top:18px;"><a href="/pt/isv">Simulador de ISV</a> · <a href="/pt/precos">Preços em Portugal por modelo</a> · <a href="/pt/metodologia">Como calculamos</a></p>
     </section>
     <div style="height:60px;"></div>`;

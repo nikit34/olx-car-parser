@@ -75,10 +75,9 @@ class Platform:
     """One site we read, and the market its cars are for sale in.
 
     ``host`` is what the reader requests and what the public pages credit, so
-    it stays a bare hostname rather than a URL. ``legacy`` marks a source
-    string that is still in the database but is not a reader any more — the
-    weekly German benchmark predates per-country sources and its rows must
-    still resolve to a country.
+    it stays a bare hostname rather than a URL. ``legacy`` marks the weekly
+    German benchmark behind the import pages. Its source string predates
+    per-country sources, and its rows must still resolve to a country.
     """
 
     source: str

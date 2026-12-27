@@ -1137,7 +1137,7 @@ async function handleImportHub(request, env, url) {
   const rows = importSlugs(doc).map(slug => {
     const r = doc.models[slug];
     return { slug, b: r.b, m: r.m, med_gap: r.med_gap, wins: r.wins,
-             cells: (r.yr || []).length, nde: r.nde, npt: r.npt };
+             cells: (r.yr || []).length, nde: r.nde, npt: r.npt, seen: r.seen };
   });
   if (!rows.length) return notFoundPage(request, env, url);
   return publicHtml(renderImportHub({

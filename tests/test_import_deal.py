@@ -128,6 +128,28 @@ class TestGates:
         assert doc["costs"]["lo"] > 0 and doc["costs"]["hi"] > doc["costs"]["lo"]
 
 
+class TestWhenTheGermanPricesWereRead:
+    def _dated(self, year, day, n=MIN_DE_YEAR_N, **over):
+        return [{**row, "is_active": True, "read_at": pd.Timestamp(day), **over}
+                for row in _de(n, year=year)]
+
+    def test_the_page_carries_the_first_and_the_last_day(self):
+        de = (self._dated(2016, "2026-08-30 23:10") + self._dated(2017, "2026-12-29 04:02")
+              + self._dated(2010, "2026-06-01 10:00"))
+        pt = _pt(MIN_PT_YEAR_N, year=2016) + _pt(MIN_PT_YEAR_N, year=2017)
+        rec = _build(de, pt)["models"]["volkswagen-golf"]
+        assert rec["seen"] == ["2026-08-30", "2026-12-29"], "a year off the page has no say"
+
+    def test_a_car_taken_off_sale_no_longer_counts(self):
+        de = (self._dated(2016, "2026-12-29") + self._dated(2017, "2026-12-29")
+              + self._dated(2016, "2026-08-30", n=30, is_active=False, price_eur=1))
+        pt = _pt(MIN_PT_YEAR_N, year=2016) + _pt(MIN_PT_YEAR_N, year=2017)
+        rec = _build(de, pt)["models"]["volkswagen-golf"]
+        assert rec["seen"] == ["2026-12-29", "2026-12-29"]
+        assert [c["nde"] for c in rec["yr"]] == [MIN_DE_YEAR_N, MIN_DE_YEAR_N]
+        assert all(c["dl"] > 1 for c in rec["yr"])
+
+
 class TestSpellingAndTax:
     def test_the_two_markets_spell_the_same_car_differently(self):
         de = _de(MIN_DE_YEAR_N, year=2016, brand="Citroen", model="Megane") \

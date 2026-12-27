@@ -27,10 +27,8 @@ on:
         type: string
         default: "60"
 
-# Shares the runner with the scrape, so it shares its queue. Never cancel a
-# scrape for this: the benchmark can wait a week, the corpus cannot.
 concurrency:
-  group: scrape-job
+  group: olx-import-benchmark
   cancel-in-progress: false
 
 jobs:
@@ -107,11 +105,12 @@ jobs:
           de = get_import_listings_df(session)
           doc = build_import_pages(get_listings_df(session), de)
           models = doc.get("models", {})
-          print(f"german listings held: {len(de)}")
+          on_sale = int((de["is_active"] != False).sum()) if len(de) else 0
+          print(f"german listings on sale: {on_sale} of {len(de)}")
           print(f"models with a publishable page: {len(models)}")
           for slug, rec in sorted(models.items(), key=lambda kv: -kv[1]["med_gap"]):
               print(f"  {slug:28s} {rec['wins']}/{len(rec['yr'])} anos  "
-                    f"mediana {rec['med_gap']:+6d} EUR")
+                    f"mediana {rec['med_gap']:+6d} EUR  lido {' a '.join(rec['seen'])}")
           if not models:
               print("::warning::no model has both sides of a model year yet")
           PY
