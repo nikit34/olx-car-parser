@@ -16,11 +16,17 @@ budget:
    list for that make, so the crawl learns its vocabulary from the site instead
    of a hand-kept table. Refreshed once a month.
 2. Inventory. One newest-first page per (make, model) says how many cars the
-   model has for sale. Models under ``min_model_results`` are not worth a year
-   by year walk and are left out of the harvest; the page's twenty cars are
-   still real data and are stored.
-3. Harvest. The (make, model, year) cells of kept models, stalest first, never
-   seen first of all, skipping what was refreshed inside ``cell_max_age_days``.
+   model has for sale. The German site answers for a model it does not carry
+   with the whole series, "E 550" with every E-Klasse, so the count is cut to
+   the share of the page's cars that are the model asked for, and every car is
+   filed under the model on its own card. Models under ``min_model_results``
+   are not worth a year by year walk and are left out of the harvest; the
+   page's twenty cars are still real data and are stored.
+3. Harvest. The (make, model, year) cells of kept models, at most
+   ``daily_cells`` a night, in order of cars times days: how many cars the site
+   has in the cell, times how long since it was last read. A cell comes round
+   as often as it is big, so the corpus takes the shape of the market instead
+   of the shape of the queue. A cell read inside ``cell_max_age_days`` waits.
    A cell whose result count fits in the pages read was enumerated in full, and
    the rows it no longer lists are retired then and there; everything else is
    retired by age at the end of the pass.
@@ -46,10 +52,12 @@ budget:
    one, and the corpus starts retiring rows faster than the crawl re-reads
    them. ``--no-adverts`` skips the deepening entirely.
 
-Discovery and inventory live in a JSON state file so a run that is killed or
-runs out of budget loses at most one make of work. Harvest progress lives in
-the database itself (``last_seen_at``), which is what makes the queue stalest
-first without a second bookkeeping.
+Discovery, inventory and the cells the harvest read live in a JSON state file,
+so a run that is killed or runs out of budget loses at most one make of work.
+The database cannot say when a cell was read: the monthly probe and the feed
+refresh store a few cars of a cell without reading it, and a queue ordered by
+``last_seen_at`` took those cells for fresh. That kept 27 600 German Golfs at
+one to four stored cars a year while the crawl confirmed empty cells.
 
 Countries run in parallel threads because each is a different host and the
 per-host pacing is what has to stay polite; the wall clock does not. Every
@@ -116,6 +124,7 @@ class MarketConfig:
     makes: list[str]
     years_back: int = 15
     pages_per_cell: int = 2
+    daily_cells: int = 30
     min_model_results: int = 40
     daily_budget: int = 450
     enrich_share: float = 0.5
@@ -158,8 +167,8 @@ class Cell:
         """How the state file names this cell, which is by what the site calls it.
 
         The database keys a cell by the names the rows are stored under, but a
-        cell with no rows has no names to be keyed by, and that is exactly the
-        cell the state file has to remember.
+        cell with no rows has no names to be keyed by, and the state file has
+        to remember that it was read all the same.
         """
         return f"{self.make_slug}/{self.model_slug}/{self.year}"
 
@@ -169,9 +178,10 @@ class CrawlState:
 
     Shape: ``{code: {"discovered": {make_slug: {"at", "label", "models": [
     {"label", "slug", "model_id"}]}}, "inventory": {"make/model": {"results",
-    "at"}}, "empty_cells": {"make/model/year": "at"}}}``. One lock covers
-    reads, writes and the save, since each country runs in its own thread and
-    the file is shared.
+    "listed", "at"}}, "cells": {"make/model/year": {"at", "results"}}}}``.
+    ``listed`` is the count the site printed and ``results`` the part of it that
+    is this model. One lock covers reads, writes and the save, since each
+    country runs in its own thread and the file is shared.
     """
 
     def __init__(self, path: str | Path, data: dict | None = None):
@@ -196,7 +206,9 @@ class CrawlState:
             entry = self.data.setdefault(code.upper(), {})
             entry.setdefault("discovered", {})
             entry.setdefault("inventory", {})
-            entry.setdefault("empty_cells", {})
+            cells = entry.setdefault("cells", {})
+            for key, at in (entry.pop("empty_cells", None) or {}).items():
+                cells.setdefault(key, {"at": at, "results": 0})
             return entry
 
     def save(self) -> None:
@@ -272,12 +284,26 @@ def used_only(listings):
             if str(getattr(item, "offer_type", "") or "").strip().upper() != "N"]
 
 
-def stamp(listings, source: str, brand: str, model: str) -> None:
-    """Store rows under the discovery vocabulary, not the card's free-text names."""
+def stamp(listings, source: str, brand: str, labels: dict[int, str]) -> list:
+    """File each car under the model its own card names; one filed under "other" is dropped.
+
+    The model a search asked for is no evidence: on the German site "E 550"
+    brings every E-Klasse and "Atego" the cars that have no model at all.
+    """
+    out = []
     for item in listings:
-        item.source = source
-        item.brand = brand
-        item.model = model
+        item.source, item.brand = source, brand
+        item.model = labels.get(item.model_id, item.model)
+        if item.model.lower() not in _OTHER_MODEL_LABELS:
+            out.append(item)
+    return out
+
+
+def own_count(results, cards, model: str) -> int:
+    """How many of the cars a search found are *model*, judged by the stamped page."""
+    if not cards:
+        return int(results)
+    return round(int(results) * sum(card.model == model for card in cards) / len(cards))
 
 
 @dataclass
@@ -295,8 +321,7 @@ class CountryResult:
     cells_read: int = 0
     cells_empty: int = 0
     cells_failed: int = 0
-    empty_remembered: int = 0
-    empty_oldest_days: int = 0
+    covered_pct: int = 0
     inventory_requests: int = 0
     inserted: int = 0
     updated: int = 0
@@ -511,77 +536,114 @@ def probe_inventory(client, cfg: MarketConfig, state: CrawlState, cty: Country, 
     ceiling = _ceiling(client, ceiling)
     budget_ceiling = _ceiling(client, budget_ceiling)
     opening = client.spent
-    since_flush = 0
     try:
         _probe_models(client, cfg, state, cty, session, cstate=cstate, now=now,
                       result=result, adverts=adverts, ceiling=ceiling,
-                      budget_ceiling=budget_ceiling, opening=opening,
-                      since_flush=since_flush, log=log)
+                      budget_ceiling=budget_ceiling, opening=opening)
     finally:
         result.inventory_requests = client.spent - opening
 
 
 def _probe_models(client, cfg: MarketConfig, state: CrawlState, cty: Country, session, *,
                   cstate: dict, now: datetime, result: CountryResult, adverts: bool,
-                  ceiling: int, budget_ceiling: int, opening: int, since_flush: int,
-                  log=print) -> None:
+                  ceiling: int, budget_ceiling: int, opening: int) -> None:
     """The walk itself, so its early returns cannot skip the request count."""
-    for make in cfg.makes:
-        with state.lock:
-            entry = cstate["discovered"].get(make)
-            models = list((entry or {}).get("models") or [])
-            brand = normalize_brand((entry or {}).get("label") or make)
-        if not models:
+    with state.lock:
+        known = known_models(cfg, cstate)
+        due = models_to_probe(cfg, cstate, now=now)
+    labels = model_labels(state, cty.code)
+    for index, key in enumerate(due, start=1):
+        if not _budget_left(client) or client.spent - opening >= budget_ceiling:
+            break
+        make, brand, model = known[key]
+        listings, meta = client.search(make, model["slug"], page=1, ustate="U",
+                                       sort="age", desc=True)
+        result.models_probed += 1
+        if not meta or meta.get("results") is None:
             continue
-        for model in models:
-            key = f"{make}/{model['slug']}"
-            with state.lock:
-                inv = cstate["inventory"].get(key)
-            if inv and _fresh(inv.get("at"), now, cfg.discovery_max_age_days):
-                continue
-            if not _budget_left(client) or client.spent - opening >= budget_ceiling:
-                state.save()
-                return
-            listings, meta = client.search(make, model["slug"], page=1, ustate="U",
-                                           sort="age", desc=True)
-            listings = used_only(listings)
-            result.models_probed += 1
-            if not meta or meta.get("results") is None:
-                continue
-            with state.lock:
-                cstate["inventory"][key] = {"results": int(meta["results"]), "at": _iso(now)}
-            if listings:
-                stamp(listings, cty.source, brand, model["label"])
-                rows = [asdict(item) for item in listings]
-                if adverts:
-                    deepen(client, rows, result, session=session, cty=cty,
-                           make_slug=make, model_slug=model["slug"], year=None,
-                           bodies=meta.get("body_types"), ceiling=ceiling)
-                ins, upd = upsert_import_listings(session, rows)
-                result.inserted += ins
-                result.updated += upd
-            since_flush += 1
-            if since_flush >= STATE_FLUSH_EVERY:
-                state.save()
-                since_flush = 0
-        state.save()
+        cards = used_only(listings)
+        listings = stamp(cards, cty.source, brand, labels)
+        listed = int(meta["results"])
+        own = own_count(listed, cards, model["label"])
+        with state.lock:
+            checked = "listed" in (cstate["inventory"].get(key) or {})
+            cstate["inventory"][key] = {"results": own, "listed": listed, "at": _iso(now)}
+        if listings:
+            rows = [asdict(item) for item in listings]
+            if adverts:
+                deepen(client, rows, result, session=session, cty=cty,
+                       make_slug=make, model_slug=model["slug"], year=None,
+                       bodies=meta.get("body_types"), ceiling=ceiling)
+            ins, upd = upsert_import_listings(session, rows)
+            result.inserted += ins
+            result.updated += upd
+        if not checked and 2 * own < listed:
+            result.deactivated += retire_misfiled(
+                session, cty.source, brand, model["label"],
+                {str(item.external_id) for item in listings})
+        if index % STATE_FLUSH_EVERY == 0:
+            state.save()
+    state.save()
+
+
+def retire_misfiled(session, source: str, brand: str, model: str, seen_ids: set[str]) -> int:
+    """Retire the cars stored as *model* before the crawl read the names off the cards.
+
+    Called once per model, when its first checked page turns out to be mostly
+    other cars. One that is still for sale comes back under its own name the
+    next time it is seen.
+    """
+    cells = [cell for cell in cell_rows(session, source) if cell[:2] == (brand, model)]
+    return deactivate_import_missing(session, source, cells, seen_ids)
+
+
+def known_models(cfg: MarketConfig, cstate: dict) -> dict[str, tuple[str, str, dict]]:
+    """{make/slug: (make slug, brand, model entry)}, one entry for models that share a slug."""
+    out: dict[str, tuple[str, str, dict]] = {}
+    for make in cfg.makes:
+        entry = cstate["discovered"].get(make) or {}
+        brand = normalize_brand(entry.get("label") or make)
+        for model in entry.get("models") or []:
+            out.setdefault(f"{make}/{model['slug']}", (make, brand, dict(model)))
+    return out
+
+
+def models_to_probe(cfg: MarketConfig, cstate: dict, *, now: datetime) -> list[str]:
+    """The models whose count is due: new ones, then unchecked counts, then the oldest.
+
+    A count with no ``listed`` beside it was never compared with the cards it
+    came with. Those are due at once, the biggest first, because a series
+    counted as a model would otherwise lead the harvest.
+    """
+    def turn(key: str) -> tuple:
+        inv = cstate["inventory"].get(key)
+        if not inv:
+            return 0, 0
+        if "listed" not in inv:
+            return 1, -int(inv.get("results") or 0)
+        return 2, str(inv.get("at"))
+
+    due = [key for key in known_models(cfg, cstate)
+           if turn(key)[0] < 2 or not _fresh(cstate["inventory"][key].get("at"), now,
+                                             cfg.discovery_max_age_days)]
+    return sorted(due, key=turn)
+
+
+def model_labels(state: CrawlState, code: str) -> dict[int, str]:
+    """{the site's model id: the name discovery learned for it}."""
+    with state.lock:
+        return {model["model_id"]: model["label"]
+                for entry in state.country(code)["discovered"].values()
+                for model in entry.get("models") or [] if model.get("model_id")}
 
 
 def kept_models(cfg: MarketConfig, state: CrawlState, code: str) -> list[tuple[str, str, dict]]:
     """[(make_slug, brand, model entry)] with enough cars for sale to walk year by year."""
-    cstate = state.country(code)
-    out = []
     with state.lock:
-        for make in cfg.makes:
-            entry = cstate["discovered"].get(make)
-            if not entry:
-                continue
-            brand = normalize_brand(entry.get("label") or make)
-            for model in entry.get("models") or []:
-                inv = cstate["inventory"].get(f"{make}/{model['slug']}")
-                if inv and int(inv.get("results") or 0) >= cfg.min_model_results:
-                    out.append((make, brand, dict(model)))
-    return out
+        cstate = state.country(code)
+        return [entry for key, entry in known_models(cfg, cstate).items()
+                if int((cstate["inventory"].get(key) or {}).get("results") or 0)
+                >= cfg.min_model_results]
 
 
 def build_cells(models: list[tuple[str, str, dict]], *, now_year: int,
@@ -594,89 +656,137 @@ def build_cells(models: list[tuple[str, str, dict]], *, now_year: int,
     ]
 
 
-def order_cells(cells: list[Cell], last_seen: dict[tuple, datetime | None], *,
-                now: datetime, cell_max_age_days: int) -> list[Cell]:
-    """Stalest first, never seen first of all; freshly refreshed cells drop out."""
-    cutoff = now - timedelta(days=cell_max_age_days)
-    pending = [c for c in cells
-               if last_seen.get(c.key) is None or last_seen[c.key] < cutoff]
-    pending.sort(key=lambda c: (last_seen.get(c.key) is not None,
-                                last_seen.get(c.key) or datetime.min))
-    return pending
-
-
-def cell_seen(session, state: CrawlState, code: str, source: str,
-              cells: list[Cell]) -> dict[tuple, datetime]:
-    """When each cell was last read: its newest row, or the day it answered empty.
-
-    The database alone cannot say. ``last_seen_at`` lives on listings, so a
-    cell that answered with no cars leaves no trace of having been asked, and
-    ``order_cells`` — which puts never-seen cells first — hands it back at the
-    head of the queue the next day, and every day after. Most cells are empty:
-    a model kept for its four hundred cars still has nothing in half the years
-    the walk covers. So the queue filled with cells that could only come back
-    empty, the harvest spent its budget confirming it, and four requests a day
-    reached a cell with cars in it.
-
-    Remembering the empty answer in the state file is what makes the queue
-    advance. An empty cell then ages like a full one and comes round again
-    inside ``cell_max_age_days``, rather than being asked forever.
-    """
-    seen = cell_last_seen(session, source)
-    live = {cell.slug_key for cell in cells}
-    cstate = state.country(code)
-    with state.lock:
-        empty = cstate.setdefault("empty_cells", {})
-        for gone in [key for key in empty if key not in live]:
-            del empty[gone]
-        recorded = dict(empty)
-    for cell in cells:
-        if cell.key in seen:
-            continue
-        at = _parse_iso(recorded.get(cell.slug_key))
-        if at is not None:
-            seen[cell.key] = at
-    return seen
-
-
-def remembered_empties(state: CrawlState, code: str, *,
-                       now: datetime) -> tuple[int, int]:
-    """How many empty cells the state remembers, and the age of the oldest in days.
-
-    The number is what makes the memory visible from the log alone. A harvest
-    that is not recording empties keeps it near zero, and one whose queue never
-    comes back round lets the oldest age past ``cell_max_age_days`` instead of
-    settling under it.
-    """
-    with state.lock:
-        stamps = list(state.country(code).get("empty_cells", {}).values())
-    ages = [(now - at).days for at in (_parse_iso(s) for s in stamps) if at is not None]
-    return len(stamps), max(ages) if ages else 0
-
-
-def cell_last_seen(session, source: str) -> dict[tuple, datetime]:
-    """{(brand, model, year): MAX(last_seen_at)} for one source."""
+def cell_rows(session, source: str) -> dict[tuple, int]:
+    """{(brand, model, year): active rows} for one source."""
     from sqlalchemy import func
     from src.models.listing import Listing
 
-    rows = (session.query(Listing.brand, Listing.model, Listing.year,
-                          func.max(Listing.last_seen_at))
-            .filter(Listing.source == source)
+    rows = (session.query(Listing.brand, Listing.model, Listing.year, func.count())
+            .filter(Listing.source == source, Listing.is_active.is_(True))
             .group_by(Listing.brand, Listing.model, Listing.year)
             .all())
-    return {(b, m, y): seen for b, m, y, seen in rows if seen is not None}
+    return {(b, m, y): int(n) for b, m, y, n in rows}
+
+
+def reads_on_record(state: CrawlState, code: str, cells: list[Cell], *, now: datetime,
+                    keep_days: int) -> dict[str, tuple[datetime, int]]:
+    """{slug key: (when the harvest read it, how many cars the site had)}.
+
+    A cell that is no longer built is forgotten once its read is older than
+    ``keep_days``, so a hand run over fewer years costs the rest nothing.
+    """
+    live = {cell.slug_key for cell in cells}
+    horizon = now - timedelta(days=keep_days)
+    out: dict[str, tuple[datetime, int]] = {}
+    with state.lock:
+        recorded = state.country(code)["cells"]
+        for key, entry in list(recorded.items()):
+            at = _parse_iso(entry.get("at"))
+            if at is not None and (key in live or at >= horizon):
+                out[key] = (at, int(entry.get("results") or 0))
+            else:
+                del recorded[key]
+    return out
+
+
+def expected_cars(cells: list[Cell], inventory: dict, rows: dict[tuple, int],
+                  read: dict[str, tuple[datetime, int]], *, now: datetime,
+                  trust_days: int) -> dict[str, float]:
+    """How many cars the site has in each cell.
+
+    The site says so itself whenever the cell is read, and that count stands
+    for ``trust_days``. The other cells of the model share what it leaves over,
+    split the way the model's stored cars are split between the years.
+    """
+    models: dict[tuple[str, str], list[Cell]] = {}
+    for cell in cells:
+        models.setdefault((cell.make_slug, cell.model_slug), []).append(cell)
+    stored: dict[tuple[str, str], int] = {}
+    for (brand, model, _), n in rows.items():
+        stored[(brand, model)] = stored.get((brand, model), 0) + n
+    horizon = now - timedelta(days=trust_days)
+    out: dict[str, float] = {}
+    for (make, model), group in models.items():
+        known = {c.slug_key: read[c.slug_key][1] for c in group
+                 if c.slug_key in read and read[c.slug_key][0] >= horizon}
+        weights = {c.slug_key: rows.get(c.key, 0) + 0.5 for c in group
+                   if c.slug_key not in known}
+        total = int((inventory.get(f"{make}/{model}") or {}).get("results") or 0)
+        left = max(total - sum(known.values()), 0)
+        other_years = (stored.get((group[0].brand, group[0].model), 0)
+                       - sum(rows.get(c.key, 0) for c in group))
+        spread = sum(weights.values()) + other_years
+        out.update(known)
+        out.update({key: left * weight / spread for key, weight in weights.items()})
+    return out
+
+
+def order_cells(cells: list[Cell], expected: dict[str, float],
+                read: dict[str, tuple[datetime, int]], *, now: datetime,
+                cell_max_age_days: int, unread_days: int) -> list[Cell]:
+    """Most cars times days since the last read first; freshly read cells drop out.
+
+    A cell nobody has read yet has waited ``unread_days`` longer than the
+    oldest read on record.
+    """
+    cutoff = now - timedelta(days=cell_max_age_days)
+    unread_since = (min((at for at, _ in read.values()), default=now)
+                    - timedelta(days=unread_days))
+
+    def last_read(cell: Cell) -> datetime:
+        return read[cell.slug_key][0] if cell.slug_key in read else unread_since
+
+    pending = [c for c in cells if c.slug_key not in read or last_read(c) < cutoff]
+    return sorted(pending, key=lambda c: -expected.get(c.slug_key, 0.0)
+                  * ((now - last_read(c)) / timedelta(days=1)))
+
+
+def harvest_queue(session, cfg: MarketConfig, state: CrawlState, cty: Country, kept, *,
+                  now: datetime, years_back: int
+                  ) -> tuple[list[Cell], dict[str, float], dict[str, tuple[datetime, int]]]:
+    """The cells due, in order, with the cars expected in each and the reads on record."""
+    built = build_cells(kept, now_year=now.year, years_back=years_back)
+    read = reads_on_record(state, cty.code, built, now=now, keep_days=cfg.expire_after_days)
+    with state.lock:
+        inventory = dict(state.country(cty.code)["inventory"])
+    expected = expected_cars(built, inventory, cell_rows(session, cty.source), read,
+                             now=now, trust_days=cfg.expire_after_days)
+    cells = order_cells(built, expected, read, now=now,
+                        cell_max_age_days=cfg.cell_max_age_days,
+                        unread_days=cfg.expire_after_days)
+    return cells, expected, read
+
+
+def covered_pct(state: CrawlState, code: str, kept, *, now: datetime,
+                window_days: int) -> int:
+    """How many of the kept models' cars, in percent, sit in cells read inside the window.
+
+    The number that says whether the harvest is getting anywhere: the queue
+    itself never empties, because small cells are meant to wait.
+    """
+    horizon = now - timedelta(days=window_days)
+    names = {f"{make}/{model['slug']}" for make, _, model in kept}
+    with state.lock:
+        cstate = state.country(code)
+        on_site = sum(int((cstate["inventory"].get(name) or {}).get("results") or 0)
+                      for name in names)
+        read = sum(int(entry.get("results") or 0) for key, entry in cstate["cells"].items()
+                   if key.rpartition("/")[0] in names
+                   and (_parse_iso(entry.get("at")) or datetime.min) >= horizon)
+    return min(100, round(100 * read / on_site)) if on_site else 0
 
 
 def harvest(client, cfg: MarketConfig, cells: list[Cell], state: CrawlState, cty: Country,
             session, *, pages_per_cell: int, result: CountryResult, adverts: bool = True,
             ceiling: int | None = None, now: datetime | None = None, log=print) -> None:
-    """Read each cell's newest pages, store them, retire what a full read no longer lists."""
+    """Read the first ``daily_cells`` cells, store them, retire what a full read no longer lists."""
     ceiling = _ceiling(client, ceiling)
     now = now or _utcnow()
+    labels = model_labels(state, cty.code)
     for index, cell in enumerate(cells, start=1):
-        if not _budget_left(client):
+        if not _budget_left(client) or result.cells_read >= cfg.daily_cells:
             break
-        batch = []
+        cards = []
         pages_fetched = 0
         results = None
         total_pages = 1
@@ -693,20 +803,19 @@ def harvest(client, cfg: MarketConfig, cells: list[Cell], state: CrawlState, cty
                 results = meta.get("results")
                 total_pages = int(meta.get("pages") or 1)
                 bodies = meta.get("body_types")
-            batch.extend(used_only(listings))
+            cards.extend(used_only(listings))
         if pages_fetched == 0:
             result.cells_failed += 1
             continue
         result.cells_read += 1
+        batch = stamp(cards, cty.source, cell.brand, labels)
         with state.lock:
-            empty = state.country(cty.code).setdefault("empty_cells", {})
-            if batch:
-                empty.pop(cell.slug_key, None)
-            else:
-                empty[cell.slug_key] = _iso(now)
+            state.country(cty.code)["cells"][cell.slug_key] = {
+                "at": _iso(now),
+                "results": own_count(len(cards) if results is None else results, cards,
+                                     cell.model)}
         if not batch:
             result.cells_empty += 1
-        stamp(batch, cty.source, cell.brand, cell.model)
         seen_ids = {str(item.external_id) for item in batch}
         if batch:
             rows = [asdict(item) for item in batch]
@@ -758,14 +867,15 @@ def _feed_target(deal: dict, slugs: dict[tuple[str, str], tuple[str, str]]
     return external_id, where[0], where[1], year, km
 
 
-def refresh_feed(client, cty: Country, session, deals: list[dict],
-                 slugs: dict[tuple[str, str], tuple[str, str]], *, result: CountryResult,
-                 log=print) -> None:
+def refresh_feed(client, cty: Country, session, deals: list[dict], state: CrawlState, *,
+                 result: CountryResult, log=print) -> None:
     """Find each published deal again by its model, year and exact mileage, and store it.
 
-    A deal missing from a search that answered in full is retired, unless such
-    misses outnumber the deals found.
+    A deal missing from a search that answered in full is retired, and so is one
+    the site files under no model, unless such misses outnumber the deals found.
     """
+    slugs = model_slugs(state, cty.code)
+    labels = model_labels(state, cty.code)
     gone: list[str] = []
     for deal in deals:
         if not _budget_left(client):
@@ -777,13 +887,14 @@ def refresh_feed(client, cty: Country, session, deals: list[dict],
         external_id, make_slug, model_slug, year, km = target
         listings, meta = client.search(make_slug, model_slug, year=year, km=km,
                                        ustate="U", sort="age", desc=True)
-        found = [item for item in used_only(listings) if str(item.external_id) == external_id]
+        cards = [item for item in used_only(listings) if str(item.external_id) == external_id]
+        found = stamp(cards[:1], cty.source, deal["brand"], labels)
         if not found:
             result.feed_missed += 1
-            if meta.get("results") is not None and int(meta["results"]) <= PAGE_SIZE:
+            if cards or (meta.get("results") is not None
+                         and int(meta["results"]) <= PAGE_SIZE):
                 gone.append(external_id)
             continue
-        stamp(found[:1], cty.source, deal["brand"], deal["model"])
         upsert_import_listings(session, [asdict(found[0])])
         result.feed_found += 1
     if gone and len(gone) <= result.feed_found:
@@ -842,8 +953,7 @@ def crawl_country(cty: Country, cfg: MarketConfig, state: CrawlState, client, se
     t0 = time.perf_counter()
     try:
         if deals:
-            refresh_feed(client, cty, session, deals, model_slugs(state, cty.code),
-                         result=result, log=log)
+            refresh_feed(client, cty, session, deals, state, result=result, log=log)
         ceiling = int(client.config.budget * cfg.enrich_share)
         result.makes_read, result.makes_empty = discover(client, cfg, state, cty.code,
                                                          now=now, log=log)
@@ -853,15 +963,12 @@ def crawl_country(cty: Country, cfg: MarketConfig, state: CrawlState, client, se
                         log=log)
         kept = kept_models(cfg, state, cty.code)
         result.models_kept = len(kept)
-        built = build_cells(kept, now_year=now.year, years_back=years)
-        cells = order_cells(built,
-                            cell_seen(session, state, cty.code, cty.source, built),
-                            now=now, cell_max_age_days=cfg.cell_max_age_days)
+        cells, _, _ = harvest_queue(session, cfg, state, cty, kept, now=now, years_back=years)
         result.cells_pending = len(cells)
         harvest(client, cfg, cells, state, cty, session, pages_per_cell=pages,
                 result=result, adverts=adverts, ceiling=ceiling, now=now, log=log)
-        result.empty_remembered, result.empty_oldest_days = remembered_empties(
-            state, cty.code, now=now)
+        result.covered_pct = covered_pct(state, cty.code, kept, now=now,
+                                         window_days=cfg.expire_after_days)
     except AutoScoutBlocked as exc:
         result.blocked = True
         log(f"[{cty.source}] stopped: {exc} — the site asked us to back off", flush=True)
@@ -891,8 +998,7 @@ def summary(result: CountryResult) -> str:
             f"requests, {result.models_kept} kept, "
             f"{result.cells_read}/{result.cells_pending} cells read "
             f"({result.cells_empty} with nothing, {result.cells_failed} failed), "
-            f"{result.empty_remembered} empty cells remembered "
-            f"(oldest {result.empty_oldest_days}d), "
+            f"cells on record hold {result.covered_pct}% of the site's cars, "
             f"{result.feed_found} feed deals found again ({result.feed_missed} not, "
             f"{result.feed_retired} retired), "
             f"{result.inserted} new listings, {result.updated} refreshed, "
@@ -1006,32 +1112,25 @@ def dry_run(countries: list[Country], configs: dict[str, MarketConfig], state: C
         stale_makes = [m for m in cfg.makes
                        if not _fresh((cstate["discovered"].get(m) or {}).get("at"), now,
                                      cfg.discovery_max_age_days)]
-        to_probe = 0
-        for make in cfg.makes:
-            for model in (cstate["discovered"].get(make) or {}).get("models") or []:
-                inv = cstate["inventory"].get(f"{make}/{model['slug']}")
-                if not (inv and _fresh(inv.get("at"), now, cfg.discovery_max_age_days)):
-                    to_probe += 1
+        to_probe = len(models_to_probe(cfg, cstate, now=now))
         kept = kept_models(cfg, state, cty.code)
         years = years_back if years_back is not None else cfg.years_back
-        built = build_cells(kept, now_year=now.year, years_back=years)
-        cells = order_cells(built,
-                            cell_seen(session, state, cty.code, cty.source, built),
-                            now=now, cell_max_age_days=cfg.cell_max_age_days)
+        cells, expected, read = harvest_queue(session, cfg, state, cty, kept, now=now,
+                                              years_back=years)
         deals = feed_deals(cty.code, feed_dir) if feed_dir is not None else []
         slugs = model_slugs(state, cty.code)
         findable = sum(1 for d in deals if _feed_target(d, slugs) is not None)
         log(f"[{cty.source}] discovery: {len(stale_makes)}/{len(cfg.makes)} makes to read; "
             f"inventory: {to_probe} models to probe; harvest: {len(kept)} models kept, "
-            f"{len(cells)} cells stale enough to fetch; "
+            f"{len(cells)} cells stale enough to fetch, {cfg.daily_cells} a night; "
             f"budget {budget if budget is not None else cfg.daily_budget}; "
             f"feed: {findable}/{len(deals)} deals to find again", flush=True)
-        seen = cell_last_seen(session, cty.source)
         for cell in cells[:DRY_RUN_CELLS]:
-            last = seen.get(cell.key)
+            last = read.get(cell.slug_key)
             log(f"       {cell.brand} {cell.model} {cell.year}  "
                 f"→ /lst/{cell.make_slug}/{cell.model_slug} fregfrom={cell.year}  "
-                f"(last seen {_iso(last) if last else 'never'})", flush=True)
+                f"(about {expected[cell.slug_key]:.0f} cars, "
+                f"last read {_iso(last[0]) if last else 'never'})", flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:

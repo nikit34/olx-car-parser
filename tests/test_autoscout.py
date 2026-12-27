@@ -442,7 +442,8 @@ class TestTheMakePage:
 
     def test_the_cars_on_it_are_read_like_any_other_page(self):
         listings, _ = parse_search(_saved("make_de.json"), "de")
-        assert [x.model for x in listings][:3] == ["T-Roc", "Passat Variant", "Polo"]
+        assert [(x.model, x.model_id) for x in listings][:3] == [
+            ("T-Roc", 74667), ("Passat Variant", 20338), ("Polo", 2090)]
         assert listings[0].offer_type == "A"
 
 

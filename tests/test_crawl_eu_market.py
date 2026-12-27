@@ -1,7 +1,7 @@
 """The EU market crawler's bookkeeping, with AutoScout24 replaced by a fake client.
 
 What is pinned here is the part that decides how the request budget is spent
-and when a row is retired: the stalest-first queue and its freshness gate, the
+and when a row is retired: the cars-times-days queue and its freshness gate, the
 "fully enumerated" test that gates deactivation, the state file that lets a
 killed run resume, and that one blocked country does not take the others down.
 Nothing in this file makes a request; the fake client only counts them.
@@ -23,10 +23,10 @@ from src.parser.autoscout import AutoScoutBlocked, DeListing
 NOW = datetime(2026, 9, 13, 12, 0, 0)
 
 
-def _listing(ext: str, year: int = 2018) -> DeListing:
+def _listing(ext: str, year: int = 2018, model: str = "Golf") -> DeListing:
     """A French card, because France is a market whose adverts are ours to open."""
     return DeListing(external_id=ext, url=f"https://www.autoscout24.fr/offres/{ext}",
-                     brand="Volkswagen", model="Golf", year=year, price_eur=15000.0)
+                     brand="Volkswagen", model=model, year=year, price_eur=15000.0)
 
 
 def _de_listing(ext: str, year: int = 2018) -> DeListing:
@@ -132,7 +132,7 @@ def repo_spy(monkeypatch):
     monkeypatch.setattr(crawl, "retire_import_listings", fake_retire)
     monkeypatch.setattr(crawl, "deactivate_import_missing", fake_deactivate)
     monkeypatch.setattr(crawl, "expire_import_listings", fake_expire)
-    monkeypatch.setattr(crawl, "cell_last_seen", lambda session, source: {})
+    monkeypatch.setattr(crawl, "cell_rows", lambda session, source: {})
     monkeypatch.setattr(crawl, "listings_with_body", lambda session, source, ids: set())
     return calls
 
@@ -147,7 +147,8 @@ class TestConfig:
         assert configs["IT"].makes[:2] == ["fiat", "volkswagen"]
         for cfg in configs.values():
             assert len(cfg.makes) >= 30 and len(set(cfg.makes)) == len(cfg.makes)
-            assert (cfg.years_back, cfg.pages_per_cell, cfg.min_model_results) == (10, 2, 40)
+            assert (cfg.years_back, cfg.pages_per_cell, cfg.min_model_results) == (10, 1, 40)
+            assert cfg.daily_cells == 30
             assert (cfg.daily_budget, cfg.cell_max_age_days) == (900, 14)
             assert cfg.enrich_share == 0.5
             assert (cfg.discovery_max_age_days, cfg.expire_after_days) == (30, 60)
@@ -176,25 +177,28 @@ class TestQueue:
         assert cells[0].key == ("Volkswagen", "Golf", 2020)
         assert (cells[0].make_slug, cells[0].model_slug) == ("volkswagen", "golf")
 
-    def test_never_seen_first_then_oldest(self):
-        cells = self._cells()
-        seen = {
-            ("Volkswagen", "Golf", 2020): NOW - timedelta(days=10),
-            ("Volkswagen", "Golf", 2019): NOW - timedelta(days=40),
-            ("Volkswagen", "Golf", 2017): NOW - timedelta(days=20),
-        }
-        ordered = crawl.order_cells(cells, seen, now=NOW, cell_max_age_days=7)
-        assert [c.year for c in ordered] == [2018, 2019, 2017, 2020]
+    @staticmethod
+    def _order(cells, expected, read):
+        return [c.year for c in crawl.order_cells(
+            cells, {f"volkswagen/golf/{year}": cars for year, cars in expected.items()},
+            {f"volkswagen/golf/{year}": (NOW - timedelta(days=days), 0)
+             for year, days in read.items()},
+            now=NOW, cell_max_age_days=7, unread_days=21)]
 
-    def test_a_cell_refreshed_inside_the_window_is_skipped(self):
-        cells = self._cells()
-        seen = {
-            ("Volkswagen", "Golf", 2020): NOW - timedelta(days=2),
-            ("Volkswagen", "Golf", 2019): NOW - timedelta(days=6, hours=23),
-            ("Volkswagen", "Golf", 2018): NOW - timedelta(days=7, hours=1),
-        }
-        ordered = crawl.order_cells(cells, seen, now=NOW, cell_max_age_days=7)
-        assert [c.year for c in ordered] == [2017, 2018]
+    def test_cars_times_days_since_the_last_read_decide_the_order(self):
+        assert self._order(self._cells(), {2020: 900, 2019: 100, 2018: 300, 2017: 10},
+                           {2020: 10, 2019: 40, 2018: 20, 2017: 90}) == [2020, 2018, 2019, 2017]
+
+    def test_a_big_cell_nobody_read_goes_before_an_empty_one(self):
+        assert self._order(self._cells(), {2020: 0, 2019: 3, 2018: 2400, 2017: 3},
+                           {2020: 30}) == [2018, 2019, 2017, 2020]
+
+    def test_a_cell_nobody_read_has_waited_longer_than_any_that_was(self):
+        assert self._order(self._cells()[:2], {2020: 50, 2019: 50}, {2020: 45}) == [2019, 2020]
+
+    def test_a_cell_read_inside_the_window_is_skipped(self):
+        assert self._order(self._cells(), {2020: 900, 2019: 900, 2018: 100, 2017: 100},
+                           {2020: 2, 2019: 6.96, 2018: 7.04}) == [2017, 2018]
 
     def test_only_models_with_enough_inventory_are_kept(self, tmp_path):
         state = _state(tmp_path, discovered=_golf_discovered(), inventory={
@@ -221,7 +225,49 @@ class TestState:
         assert crawl.CrawlState.load(tmp_path / "none.json").data == {}
         (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
         state = crawl.CrawlState.load(tmp_path / "bad.json")
-        assert state.country("FR") == {"discovered": {}, "inventory": {}, "empty_cells": {}}
+        assert state.country("FR") == {"discovered": {}, "inventory": {}, "cells": {}}
+
+    def test_the_empty_cells_of_the_old_file_become_reads_that_found_nothing(self, tmp_path):
+        (tmp_path / "old.json").write_text(json.dumps({"FR": {
+            "discovered": {}, "inventory": {}, "empty_cells": {
+                "volkswagen/golf/2018": "2026-12-20T09:00:00"}}}), encoding="utf-8")
+        entry = crawl.CrawlState.load(tmp_path / "old.json").country("FR")
+        assert "empty_cells" not in entry
+        assert entry["cells"] == {
+            "volkswagen/golf/2018": {"at": "2026-12-20T09:00:00", "results": 0}}
+
+
+class TestExpectedCars:
+
+    @staticmethod
+    def _expected(rows, read, *, results=1000):
+        cells = TestQueue._cells()
+        out = crawl.expected_cars(
+            cells, {"volkswagen/golf": {"results": results}},
+            {("Volkswagen", "Golf", year): n for year, n in rows.items()},
+            {f"volkswagen/golf/{year}": (NOW - timedelta(days=days), cars)
+             for year, (days, cars) in read.items()},
+            now=NOW, trust_days=21)
+        return {c.year: round(out[c.slug_key]) for c in cells}
+
+    def test_an_unread_model_is_split_the_way_its_stored_cars_are(self):
+        assert self._expected({2020: 9, 2019: 4, 2018: 1, 2012: 4}, {}) == {
+            2020: 475, 2019: 225, 2018: 75, 2017: 25}
+
+    def test_the_count_the_site_gave_stands_and_the_rest_share_what_is_left(self):
+        assert self._expected({2020: 40, 2019: 4, 2018: 4}, {2020: (3, 550)}) == {
+            2020: 550, 2019: 213, 2018: 213, 2017: 24}
+
+    def test_a_cell_read_empty_expects_nothing(self):
+        assert self._expected({2020: 4}, {2017: (3, 0)})[2017] == 0
+
+    def test_a_count_older_than_the_window_is_guessed_again(self):
+        assert self._expected({2020: 9, 2019: 9}, {2020: (22, 5)}) == {
+            2020: 475, 2019: 475, 2018: 25, 2017: 25}
+
+    def test_known_cells_over_the_model_total_leave_nothing_negative(self):
+        assert self._expected({2020: 9}, {2020: (3, 1200)}) == {
+            2020: 1200, 2019: 0, 2018: 0, 2017: 0}
 
 
 class TestDiscovery:
@@ -267,15 +313,15 @@ class TestInventory:
         client = FakeClient(searches={
             ("volkswagen", "golf", None, 1): ([_listing("g1"), _listing("g2")],
                                               {"results": 120, "pages": 6}),
-            ("volkswagen", "polo", None, 1): ([_listing("p1")], {"results": 12, "pages": 1}),
+            ("volkswagen", "polo", None, 1): ([_listing("p1", model="Polo")],
+                                              {"results": 12, "pages": 1}),
         })
         state = _state(tmp_path, "FR", discovered=_golf_discovered())
         result = crawl.CountryResult(code="FR", source="as24_fr")
         crawl.probe_inventory(client, _cfg(), state, country("FR"), object(), now=NOW,
                               result=result)
         inv = state.country("FR")["inventory"]
-        assert inv["volkswagen/golf"]["results"] == 120
-        assert inv["volkswagen/polo"]["results"] == 12
+        assert inv["volkswagen/golf"] == {"results": 120, "listed": 120, "at": crawl._iso(NOW)}
         assert result.models_probed == 2 and result.inserted == 3
         stored = repo_spy["upsert"][0]
         assert {(r["source"], r["brand"], r["model"]) for r in stored} == {
@@ -300,14 +346,115 @@ class TestInventory:
 
     def test_a_fresh_probe_is_skipped(self, tmp_path, repo_spy):
         client = FakeClient()
+        at = crawl._iso(NOW - timedelta(days=3))
         state = _state(tmp_path, "FR", discovered=_golf_discovered(), inventory={
-            "volkswagen/golf": {"results": 120, "at": crawl._iso(NOW - timedelta(days=3))},
-            "volkswagen/polo": {"results": 12, "at": crawl._iso(NOW - timedelta(days=3))},
+            "volkswagen/golf": {"results": 120, "listed": 120, "at": at},
+            "volkswagen/polo": {"results": 12, "listed": 12, "at": at},
         })
         result = crawl.CountryResult(code="FR", source="as24_fr")
         crawl.probe_inventory(client, _cfg(), state, country("FR"), object(), now=NOW,
                               result=result)
         assert client.spent == 0 and result.models_probed == 0
+
+    def test_new_models_go_first_then_the_unchecked_by_size_then_the_oldest(self, tmp_path):
+        def at(days):
+            return crawl._iso(NOW - timedelta(days=days))
+
+        models = [{"label": slug, "slug": slug, "model_id": i} for i, slug in enumerate(
+            ("checked-old", "checked-older", "checked-fresh", "small", "big", "new"), start=1)]
+        state = _state(tmp_path, discovered={"volkswagen": {
+            "at": at(0), "label": "Volkswagen", "models": models}}, inventory={
+            "volkswagen/checked-old": {"results": 900, "listed": 900, "at": at(31)},
+            "volkswagen/checked-older": {"results": 5, "listed": 5, "at": at(45)},
+            "volkswagen/checked-fresh": {"results": 900, "listed": 900, "at": at(2)},
+            "volkswagen/small": {"results": 30, "at": at(40)},
+            "volkswagen/big": {"results": 10817, "at": at(2)}})
+        assert crawl.models_to_probe(_cfg(), state.country("DE"), now=NOW) == [
+            f"volkswagen/{slug}" for slug in ("new", "big", "small", "checked-older",
+                                              "checked-old")]
+
+
+class TestTheCardNamesTheCar:
+    """The German site answers for a model it does not carry with the whole series."""
+
+    MODELS = {"mercedes-benz": {"at": crawl._iso(NOW), "label": "Mercedes-Benz", "models": [
+        {"label": "E 550", "slug": "e-550", "model_id": 20176},
+        {"label": "E 200", "slug": "e-200", "model_id": 1862},
+        {"label": "C-HR", "slug": "c-hr", "model_id": 1},
+        {"label": "C-HR+", "slug": "c-hr", "model_id": 2},
+    ]}}
+
+    @staticmethod
+    def _card(ext, model, model_id=None, year=2018):
+        return DeListing(external_id=ext, url=f"https://www.autoscout24.de/angebote/{ext}",
+                         brand="Mercedes-Benz", model=model, model_id=model_id, year=year,
+                         price_eur=15000.0)
+
+    def _probe(self, tmp_path, cards, results, *, slug="e-550"):
+        client = FakeClient(searches={
+            ("mercedes-benz", slug, None, 1): (cards, {"results": results, "pages": 9})})
+        cfg = _cfg(makes=["mercedes-benz"])
+        state = _state(tmp_path, discovered=self.MODELS)
+        crawl.probe_inventory(client, cfg, state, country("DE"), object(), now=NOW,
+                              adverts=False,
+                              result=crawl.CountryResult(code="DE", source="as24_de"))
+        return state.country("DE")["inventory"][f"mercedes-benz/{slug}"], crawl.kept_models(
+            cfg, state, "DE")
+
+    def test_a_series_is_not_a_model_and_its_cars_keep_their_names(self, tmp_path, repo_spy):
+        inv, kept = self._probe(tmp_path, [self._card("a", "E 200", 1862),
+                                           self._card("b", "E 300 (W213)", 15543)], 10817)
+        assert inv == {"results": 0, "listed": 10817, "at": crawl._iso(NOW)}
+        assert kept == [], "a model nobody sells was put in the harvest"
+        assert [(r["external_id"], r["model"]) for r in repo_spy["upsert"][0]] == [
+            ("a", "E 200"), ("b", "E 300 (W213)")]
+
+    def test_the_count_is_cut_to_the_share_of_the_page(self, tmp_path, repo_spy):
+        cards = [self._card(str(i), "E 550" if i < 14 else "E 200",
+                            20176 if i < 14 else 1862) for i in range(20)]
+        inv, kept = self._probe(tmp_path, cards, 26700)
+        assert (inv["results"], inv["listed"]) == (18690, 26700)
+        assert [model["slug"] for _, _, model in kept] == ["e-550"]
+
+    def test_a_car_filed_under_no_model_is_not_stored(self, tmp_path, repo_spy):
+        inv, _ = self._probe(tmp_path, [self._card("a", "Sonstige", 20930),
+                                        self._card("b", "Sonstige", 20930)], 710)
+        assert inv["results"] == 0 and repo_spy["upsert"] == []
+
+    def test_a_page_with_no_used_cars_leaves_the_count_alone(self, tmp_path, repo_spy):
+        new = self._card("a", "E 200", 1862)
+        new.offer_type = "N"
+        inv, _ = self._probe(tmp_path, [new], 710)
+        assert inv["results"] == 710
+
+    def test_the_id_picks_the_spelling_discovery_uses(self):
+        (car,) = crawl.stamp([self._card("a", "E-200", 1862)], "as24_de", "Mercedes-Benz",
+                             {1862: "E 200"})
+        assert (car.source, car.brand, car.model) == ("as24_de", "Mercedes-Benz", "E 200")
+
+    def test_models_that_share_a_slug_are_walked_once(self, tmp_path):
+        state = _state(tmp_path, discovered=self.MODELS, inventory={
+            "mercedes-benz/c-hr": {"results": 500, "listed": 500, "at": crawl._iso(NOW)}})
+        kept = crawl.kept_models(_cfg(makes=["mercedes-benz"]), state, "DE")
+        assert [model["label"] for _, _, model in kept] == ["C-HR"]
+
+    def test_a_cell_is_sized_by_its_own_cars_and_retired_by_the_whole_answer(self, tmp_path,
+                                                                             repo_spy):
+        cards = [self._card("a", "E 550", 20176), self._card("b", "E 200", 1862),
+                 self._card("c", "Sonstige", 20930), self._card("d", "E 200", 1862)]
+        client = FakeClient(searches={
+            ("mercedes-benz", "e-550", 2018, 1): (cards, {"results": 12, "pages": 1})})
+        state = _state(tmp_path, discovered=self.MODELS)
+        cell = crawl.Cell("mercedes-benz", "e-550", "Mercedes-Benz", "E 550", 2018)
+        crawl.harvest(client, _cfg(), [cell], state, country("DE"), object(), pages_per_cell=1,
+                      adverts=False, now=NOW,
+                      result=crawl.CountryResult(code="DE", source="as24_de"))
+        assert state.country("DE")["cells"] == {
+            "mercedes-benz/e-550/2018": {"at": crawl._iso(NOW), "results": 3}}
+        assert [(r["external_id"], r["model"]) for r in repo_spy["upsert"][0]] == [
+            ("a", "E 550"), ("b", "E 200"), ("d", "E 200")]
+        assert repo_spy["deactivate"] == [
+            ("as24_de", [("Mercedes-Benz", "E 550", 2018)], {"a", "b", "d"})]
 
 
 class TestHarvest:
@@ -331,24 +478,40 @@ class TestHarvest:
         assert {(r["source"], r["brand"], r["model"]) for r in stored} == {
             ("as24_fr", "Volkswagen", "Golf")}
 
-    def test_an_empty_answer_is_remembered_and_a_car_forgets_it(self, tmp_path, repo_spy):
+    def test_every_read_is_recorded_with_the_count_the_site_gave(self, tmp_path, repo_spy):
         state = _state(tmp_path, "FR")
         client = FakeClient(searches={
             ("volkswagen", "golf", 2018, 1): ([], {"results": 0, "pages": 1}),
         })
         result = crawl.CountryResult(code="FR", source="as24_fr")
         crawl.harvest(client, _cfg(), [self._cell()], state, country("FR"),
-                      object(), pages_per_cell=2, result=result)
+                      object(), pages_per_cell=2, result=result, now=NOW)
         assert result.cells_empty == 1
-        assert set(state.country("FR")["empty_cells"]) == {"volkswagen/golf/2018"}
+        assert state.country("FR")["cells"] == {
+            "volkswagen/golf/2018": {"at": crawl._iso(NOW), "results": 0}}
 
+        later = NOW + timedelta(days=20)
         client = FakeClient(searches={
-            ("volkswagen", "golf", 2018, 1): ([_listing("a")], {"results": 1, "pages": 1}),
+            ("volkswagen", "golf", 2018, 1): ([_listing("a")], {"results": 2500, "pages": 20}),
         })
         crawl.harvest(client, _cfg(), [self._cell()], state, country("FR"), object(),
-                      pages_per_cell=2, result=crawl.CountryResult(code="FR",
-                                                                   source="as24_fr"))
-        assert state.country("FR")["empty_cells"] == {}
+                      pages_per_cell=1, now=later,
+                      result=crawl.CountryResult(code="FR", source="as24_fr"))
+        assert state.country("FR")["cells"] == {
+            "volkswagen/golf/2018": {"at": crawl._iso(later), "results": 2500}}
+
+    def test_a_night_reads_no_more_than_its_cells(self, tmp_path, repo_spy):
+        client = FakeClient(searches={
+            ("volkswagen", "golf", 2017, 1): ([_listing("a")], {"results": 1, "pages": 1}),
+            ("volkswagen", "golf", 2016, 1): ([_listing("b")], {"results": 1, "pages": 1}),
+            ("volkswagen", "golf", 2015, 1): ([_listing("c")], {"results": 1, "pages": 1}),
+        })
+        state = _state(tmp_path, "FR")
+        result = crawl.CountryResult(code="FR", source="as24_fr")
+        crawl.harvest(client, _cfg(daily_cells=2), [self._cell(y) for y in (2018, 2017, 2016, 2015)],
+                      state, country("FR"), object(), pages_per_cell=2, result=result)
+        assert (result.cells_failed, result.cells_read) == (1, 2)
+        assert set(state.country("FR")["cells"]) == {"volkswagen/golf/2017", "volkswagen/golf/2016"}
 
     def test_a_second_page_is_read_only_when_it_exists(self, tmp_path, repo_spy):
         client = FakeClient(searches={
@@ -621,13 +784,12 @@ def _gallery(ext, n=12):
 class TestFeedRefresh:
 
     @staticmethod
-    def _slugs(tmp_path):
-        return crawl.model_slugs(_state(tmp_path, "FR", discovered=_golf_discovered()), "FR")
+    def _learned(tmp_path):
+        return _state(tmp_path, "FR", discovered=_golf_discovered())
 
     def test_each_deal_is_found_again_by_its_mileage_and_stored_with_its_gallery(
             self, tmp_path, repo_spy):
-        card = _listing("a")
-        card.model = "Golf Variant"
+        card = _listing("a", model="Golf Variant")
         card.photo_urls = _gallery("a")
         client = FakeClient(searches={
             ("volkswagen", "golf", 2018, "km", 78300): ([_listing("other"), card],
@@ -635,14 +797,14 @@ class TestFeedRefresh:
         })
         result = crawl.CountryResult(code="FR", source="as24_fr")
         crawl.refresh_feed(client, country("FR"), object(), [_feed_deal("a")],
-                           self._slugs(tmp_path), result=result)
+                           self._learned(tmp_path), result=result)
         assert client.spent == 1, "one search per deal"
         assert client.calls[0][1:4] == ("volkswagen", "golf", 2018) and client.calls[0][9] == 78300
         assert len(repo_spy["upsert"]) == 1
         (stored,) = repo_spy["upsert"][0]
         assert stored["external_id"] == "a" and stored["source"] == "as24_fr"
-        assert (stored["brand"], stored["model"]) == ("Volkswagen", "Golf"), \
-            "the row moved away from the model the deal was stored under"
+        assert (stored["brand"], stored["model"]) == ("Volkswagen", "Golf Variant"), \
+            "a deal filed under the wrong model kept it"
         assert stored["photo_urls"] == _gallery("a")
         assert repo_spy["deactivate"] == [], "a search narrowed to one car retired the cell"
         assert repo_spy["retire"] == []
@@ -657,12 +819,26 @@ class TestFeedRefresh:
         })
         result = crawl.CountryResult(code="FR", source="as24_fr")
         crawl.refresh_feed(client, country("FR"), object(),
-                           [_feed_deal("a"), _feed_deal("b", km=1000)], self._slugs(tmp_path),
+                           [_feed_deal("a"), _feed_deal("b", km=1000)], self._learned(tmp_path),
                            result=result)
         assert repo_spy["retire"] == [("as24_fr", ["a"])]
         assert [row["external_id"] for (row,) in repo_spy["upsert"]] == ["b"]
         assert repo_spy["deactivate"] == []
         assert (result.feed_found, result.feed_missed, result.feed_retired) == (1, 1, 1)
+
+    def test_a_deal_the_site_files_under_no_model_is_retired(self, tmp_path, repo_spy):
+        client = FakeClient(searches={
+            ("volkswagen", "golf", 2018, "km", 78300): ([_listing("a", model="Autres")],
+                                                        {"results": 40, "pages": 2}),
+            ("volkswagen", "golf", 2018, "km", 1000): ([_listing("b")],
+                                                       {"results": 1, "pages": 1}),
+        })
+        result = crawl.CountryResult(code="FR", source="as24_fr")
+        crawl.refresh_feed(client, country("FR"), object(),
+                           [_feed_deal("a"), _feed_deal("b", km=1000)], self._learned(tmp_path),
+                           result=result)
+        assert repo_spy["retire"] == [("as24_fr", ["a"])]
+        assert [row["external_id"] for (row,) in repo_spy["upsert"]] == ["b"]
 
     def test_a_site_that_lost_every_car_at_once_retires_nothing(self, tmp_path, repo_spy):
         empty = ([], {"results": 0, "pages": 1})
@@ -672,7 +848,7 @@ class TestFeedRefresh:
         })
         result = crawl.CountryResult(code="FR", source="as24_fr")
         crawl.refresh_feed(client, country("FR"), object(),
-                           [_feed_deal("a"), _feed_deal("b", km=1000)], self._slugs(tmp_path),
+                           [_feed_deal("a"), _feed_deal("b", km=1000)], self._learned(tmp_path),
                            result=result)
         assert repo_spy["retire"] == [], "an empty site emptied the feed"
         assert (result.feed_found, result.feed_missed, result.feed_retired) == (0, 2, 0)
@@ -685,7 +861,7 @@ class TestFeedRefresh:
         })
         result = crawl.CountryResult(code="FR", source="as24_fr")
         crawl.refresh_feed(client, country("FR"), object(),
-                           [_feed_deal("a"), _feed_deal("b", km=1000)], self._slugs(tmp_path),
+                           [_feed_deal("a"), _feed_deal("b", km=1000)], self._learned(tmp_path),
                            result=result)
         assert client.spent == 2
         assert repo_spy["retire"] == []
@@ -696,7 +872,7 @@ class TestFeedRefresh:
                  dict(_feed_deal("c"), olx_id="")]
         client = FakeClient()
         result = crawl.CountryResult(code="FR", source="as24_fr")
-        crawl.refresh_feed(client, country("FR"), object(), deals, self._slugs(tmp_path),
+        crawl.refresh_feed(client, country("FR"), object(), deals, self._learned(tmp_path),
                            result=result)
         assert client.spent == 0
         assert (result.feed_found, result.feed_missed) == (0, 3)
@@ -705,7 +881,7 @@ class TestFeedRefresh:
         client = FakeClient(budget=1)
         result = crawl.CountryResult(code="FR", source="as24_fr")
         crawl.refresh_feed(client, country("FR"), object(),
-                           [_feed_deal("a"), _feed_deal("b", km=1000)], self._slugs(tmp_path),
+                           [_feed_deal("a"), _feed_deal("b", km=1000)], self._learned(tmp_path),
                            result=result)
         assert client.spent == 1
         assert result.feed_found + result.feed_missed == 1
@@ -746,7 +922,7 @@ class TestHarvestAgainstTheDatabase:
 
         gone = _listing("gone")
         stays = _listing("stays")
-        crawl.stamp([gone, stays], "as24_de", "Volkswagen", "Golf")
+        crawl.stamp([gone, stays], "as24_de", "Volkswagen", {})
         upsert_import_listings(db_session, [gone, stays])
         client = FakeClient(searches={
             ("volkswagen", "golf", 2018, 1): ([_listing("stays"), _listing("new")],
@@ -761,56 +937,121 @@ class TestHarvestAgainstTheDatabase:
             "gone": False, "stays": True, "new": True}
         assert result.deactivated == 1 and result.inserted == 1 and result.updated == 1
 
-    def test_the_queue_reads_last_seen_from_the_database(self, db_session):
+    @staticmethod
+    def _queue(db_session, state, now, *, years_back=2):
+        cfg = _cfg()
+        return crawl.harvest_queue(db_session, cfg, state, country("DE"),
+                                   crawl.kept_models(cfg, state, "DE"), now=now,
+                                   years_back=years_back)
+
+    def test_a_car_seen_again_moves_to_the_model_on_its_card(self, db_session):
+        from dataclasses import asdict
+
         from src.models.listing import Listing
         from src.storage.repository import upsert_import_listings
 
-        old = _listing("old", year=2017)
-        fresh = _listing("fresh", year=2018)
-        crawl.stamp([old, fresh], "as24_de", "Volkswagen", "Golf")
-        upsert_import_listings(db_session, [old, fresh])
-        now = crawl._utcnow()
-        (db_session.query(Listing).filter(Listing.external_id == "old")
-         .update({Listing.last_seen_at: now - timedelta(days=30)},
-                 synchronize_session="fetch"))
-        db_session.commit()
-        seen = crawl.cell_last_seen(db_session, "as24_de")
-        assert set(seen) == {("Volkswagen", "Golf", 2017), ("Volkswagen", "Golf", 2018)}
-        assert crawl.cell_last_seen(db_session, "as24_fr") == {}
-        cells = crawl.build_cells([("volkswagen", "Volkswagen",
-                                    {"label": "Golf", "slug": "golf", "model_id": 1})],
-                                  now_year=2019, years_back=2)
-        ordered = crawl.order_cells(cells, seen, now=now, cell_max_age_days=7)
-        assert [c.year for c in ordered] == [2019, 2017]
+        wrong = _listing("a", model="Polo Sedan")
+        wrong.source = "as24_de"
+        upsert_import_listings(db_session, [asdict(wrong)])
+        rows = crawl.stamp([_listing("a", model="Polo")], "as24_de", "Volkswagen", {})
+        assert upsert_import_listings(db_session, [asdict(row) for row in rows]) == (0, 1)
+        row = db_session.query(Listing).one()
+        assert (row.model, row.title) == ("Polo", "Volkswagen Polo")
 
-    def test_an_empty_cell_stops_being_first_in_the_queue_every_day(self, tmp_path,
-                                                                     db_session):
-        state = _state(tmp_path)
-        now = crawl._utcnow()
-        cells = crawl.build_cells([("volkswagen", "Volkswagen",
-                                    {"label": "Golf", "slug": "golf", "model_id": 1})],
-                                  now_year=2019, years_back=2)
-        seen = crawl.cell_seen(db_session, state, "DE", "as24_de", cells)
-        ordered = crawl.order_cells(cells, seen, now=now, cell_max_age_days=7)
-        assert [c.year for c in ordered] == [2019, 2018, 2017]
+    def test_the_first_check_clears_the_cars_filed_under_a_series(self, tmp_path, db_session):
+        from dataclasses import asdict
 
-        state.country("DE")["empty_cells"]["volkswagen/golf/2018"] = crawl._iso(now)
-        state.country("DE")["empty_cells"]["volkswagen/golf/2017"] = crawl._iso(
-            now - timedelta(days=30))
-        seen = crawl.cell_seen(db_session, state, "DE", "as24_de", cells)
-        ordered = crawl.order_cells(cells, seen, now=now, cell_max_age_days=7)
-        assert [c.year for c in ordered] == [2019, 2017]
+        from src.models.listing import Listing
+        from src.storage.repository import upsert_import_listings
 
-    def test_a_cell_the_site_no_longer_builds_is_forgotten(self, tmp_path, db_session):
+        stored = [("van", "Atego", 2022), ("no-year", "Atego", None), ("seen", "Atego", 2021),
+                  ("truck", "Actros", 2022)]
+        rows = [_listing(ext, year=year, model=model) for ext, model, year in stored]
+        upsert_import_listings(db_session, [
+            asdict(row) for row in crawl.stamp(rows, "as24_de", "Mercedes-Benz", {})])
+        state = _state(tmp_path, discovered={"mercedes-benz": {
+            "at": crawl._iso(NOW), "label": "Mercedes-Benz", "models": [
+                {"label": "Atego", "slug": "atego", "model_id": 18292}]}}, inventory={
+            "mercedes-benz/atego": {"results": 724, "at": crawl._iso(NOW)}})
+
+        def probe(*cards, now=NOW):
+            client = FakeClient(searches={("mercedes-benz", "atego", None, 1): (
+                [_listing(ext, model=model) for ext, model in cards],
+                {"results": 710, "pages": 37})})
+            result = crawl.CountryResult(code="DE", source="as24_de")
+            crawl.probe_inventory(client, _cfg(makes=["mercedes-benz"]), state, country("DE"),
+                                  db_session, now=now, adverts=False, result=result)
+            on_sale = {(row.external_id, row.model) for row in db_session.query(Listing)
+                       if row.is_active}
+            return result.deactivated, on_sale
+
+        assert probe(("seen", "Atego"), ("new", "CLA 45 AMG"), ("x", "Sonstige")) == (
+            2, {("seen", "Atego"), ("new", "CLA 45 AMG"), ("truck", "Actros")})
+        assert probe(("van", "CLA 45 AMG"), ("x", "Sonstige"),
+                     now=NOW + timedelta(days=31)) == (
+            0, {("seen", "Atego"), ("new", "CLA 45 AMG"), ("truck", "Actros"),
+                ("van", "CLA 45 AMG")})
+
+    def test_a_probe_that_stored_a_few_cars_does_not_count_as_a_read(self, tmp_path, db_session):
+        from src.storage.repository import upsert_import_listings
+
+        rows = [_listing(f"a{i}", year=2018) for i in range(3)] + [_listing("b", year=2017)]
+        crawl.stamp(rows, "as24_de", "Volkswagen", {})
+        upsert_import_listings(db_session, rows)
+        assert crawl.cell_rows(db_session, "as24_de") == {
+            ("Volkswagen", "Golf", 2018): 3, ("Volkswagen", "Golf", 2017): 1}
+        assert crawl.cell_rows(db_session, "as24_fr") == {}
+
+        now = datetime(2019, 6, 1)
+        state = _state(tmp_path, discovered=_golf_discovered(at=now), inventory={
+            "volkswagen/golf": {"results": 27600, "at": crawl._iso(now)}})
+        cells, expected, read = self._queue(db_session, state, now)
+        assert [c.year for c in cells] == [2018, 2017, 2019]
+        assert round(expected["volkswagen/golf/2018"]) == round(27600 * 3.5 / 5.5)
+        assert read == {}
+
+    def test_retired_rows_do_not_raise_the_guess(self, db_session):
+        from src.storage.repository import retire_import_listings, upsert_import_listings
+
+        rows = [_listing("a"), _listing("b")]
+        crawl.stamp(rows, "as24_de", "Volkswagen", {})
+        upsert_import_listings(db_session, rows)
+        retire_import_listings(db_session, "as24_de", ["a"])
+        assert crawl.cell_rows(db_session, "as24_de") == {("Volkswagen", "Golf", 2018): 1}
+
+    def test_a_cell_that_was_read_waits_and_the_others_move_up(self, tmp_path, db_session):
+        now = datetime(2019, 6, 1)
+        state = _state(tmp_path, discovered=_golf_discovered(at=now), inventory={
+            "volkswagen/golf": {"results": 900, "at": crawl._iso(now)}})
+        cells, _, _ = self._queue(db_session, state, now)
+        assert [c.year for c in cells] == [2019, 2018, 2017]
+
+        client = FakeClient(searches={("volkswagen", "golf", 2019, 1): (
+            [_listing("a", year=2019)], {"results": 700, "pages": 20})})
+        crawl.harvest(client, _cfg(daily_cells=1), cells, state, country("DE"), db_session,
+                      pages_per_cell=1, now=now, adverts=False,
+                      result=crawl.CountryResult(code="DE", source="as24_de"))
+        cells, expected, _ = self._queue(db_session, state, now + timedelta(days=1))
+        assert [c.year for c in cells] == [2018, 2017]
+        assert expected["volkswagen/golf/2019"] == 700
+        assert expected["volkswagen/golf/2018"] == 100
+
+        cells, _, _ = self._queue(db_session, state, now + timedelta(days=10))
+        assert [c.year for c in cells] == [2019, 2018, 2017]
+
+    def test_a_read_is_forgotten_only_when_it_is_old_and_no_longer_built(self, tmp_path):
         state = _state(tmp_path)
         cells = crawl.build_cells([("volkswagen", "Volkswagen",
                                     {"label": "Golf", "slug": "golf", "model_id": 1})],
                                   now_year=2019, years_back=1)
-        empty = state.country("DE")["empty_cells"]
-        empty["volkswagen/golf/2018"] = crawl._iso(crawl._utcnow())
-        empty["opel/kadett/1988"] = crawl._iso(crawl._utcnow())
-        crawl.cell_seen(db_session, state, "DE", "as24_de", cells)
-        assert set(state.country("DE")["empty_cells"]) == {"volkswagen/golf/2018"}
+        recorded = state.country("DE")["cells"]
+        recorded["volkswagen/golf/2018"] = {"at": crawl._iso(NOW - timedelta(days=90)), "results": 5}
+        recorded["volkswagen/golf/2010"] = {"at": crawl._iso(NOW - timedelta(days=9)), "results": 5}
+        recorded["opel/kadett/1988"] = {"at": crawl._iso(NOW - timedelta(days=90)), "results": 5}
+        recorded["volkswagen/golf/2019"] = {"at": "не дата", "results": 5}
+        read = crawl.reads_on_record(state, "DE", cells, now=NOW, keep_days=21)
+        assert set(read) == {"volkswagen/golf/2018", "volkswagen/golf/2010"}
+        assert set(recorded) == set(read)
 
     def test_a_deal_found_again_gets_its_gallery_and_keeps_what_its_advert_added(
             self, tmp_path, db_session):
@@ -820,7 +1061,7 @@ class TestHarvestAgainstTheDatabase:
 
         first = _listing("a")
         first.photo_urls = _gallery("a", n=1)
-        crawl.stamp([first], "as24_fr", "Volkswagen", "Golf")
+        crawl.stamp([first], "as24_fr", "Volkswagen", {})
         upsert_import_listings(db_session, [dict(asdict(first), extras={"previous_owners": 1})])
         card = _listing("a")
         card.photo_urls = _gallery("a")
@@ -829,9 +1070,8 @@ class TestHarvestAgainstTheDatabase:
             ("volkswagen", "golf", 2018, "km", 78300): ([card], {"results": 1, "pages": 1}),
         })
         result = crawl.CountryResult(code="FR", source="as24_fr")
-        slugs = crawl.model_slugs(_state(tmp_path, "FR", discovered=_golf_discovered()), "FR")
-        crawl.refresh_feed(client, country("FR"), db_session, [_feed_deal("a")], slugs,
-                           result=result)
+        crawl.refresh_feed(client, country("FR"), db_session, [_feed_deal("a")],
+                           _state(tmp_path, "FR", discovered=_golf_discovered()), result=result)
         row = get_country_listings_df(db_session, "FR").set_index("external_id").loc["a"]
         extras = json.loads(row["extras"])
         assert extras["photo_urls"] == _gallery("a")
@@ -842,7 +1082,7 @@ class TestHarvestAgainstTheDatabase:
         from src.storage.repository import get_country_listings_df, upsert_import_listings
 
         rows = [_listing("sold"), _listing("found"), _listing("neighbour")]
-        crawl.stamp(rows, "as24_fr", "Volkswagen", "Golf")
+        crawl.stamp(rows, "as24_fr", "Volkswagen", {})
         upsert_import_listings(db_session, rows)
         client = FakeClient(searches={
             ("volkswagen", "golf", 2018, "km", 78300): ([], {"results": 0, "pages": 1}),
@@ -850,10 +1090,9 @@ class TestHarvestAgainstTheDatabase:
                                                        {"results": 1, "pages": 1}),
         })
         result = crawl.CountryResult(code="FR", source="as24_fr")
-        slugs = crawl.model_slugs(_state(tmp_path, "FR", discovered=_golf_discovered()), "FR")
         crawl.refresh_feed(client, country("FR"), db_session,
-                           [_feed_deal("sold"), _feed_deal("found", km=1000)], slugs,
-                           result=result)
+                           [_feed_deal("sold"), _feed_deal("found", km=1000)],
+                           _state(tmp_path, "FR", discovered=_golf_discovered()), result=result)
         df = get_country_listings_df(db_session, "FR").set_index("external_id")
         assert {ext: bool(a) for ext, a in df["is_active"].items()} == {
             "sold": False, "found": True, "neighbour": True}
@@ -975,22 +1214,21 @@ class TestDryRun:
 
     def test_prints_the_queue_without_a_client(self, fresh_schema, tmp_path, monkeypatch, capsys):
         from sqlalchemy.orm import Session
-        from src.models.listing import Listing
         from src.storage.database import init_db
         from src.storage.repository import upsert_import_listings
 
         year = crawl._utcnow().year
         engine = init_db(fresh_schema)
         with Session(engine) as session:
-            rows = [_listing("fresh", year=year - 1), _listing("old", year=year - 3)]
-            crawl.stamp(rows, "as24_de", "Volkswagen", "Golf")
+            rows = [_listing("a", year=year - 3), _listing("b", year=year - 2)]
+            crawl.stamp(rows, "as24_de", "Volkswagen", {})
             upsert_import_listings(session, rows)
-            (session.query(Listing).filter(Listing.external_id == "old")
-             .update({Listing.last_seen_at: crawl._utcnow() - timedelta(days=30)},
-                     synchronize_session="fetch"))
-            session.commit()
         state = _state(tmp_path, discovered=_golf_discovered(at=crawl._utcnow()), inventory={
-            "volkswagen/golf": {"results": 120, "at": crawl._iso(crawl._utcnow())}})
+            "volkswagen/golf": {"results": 120, "listed": 130, "at": crawl._iso(crawl._utcnow())}})
+        week_ago = crawl._utcnow() - timedelta(days=8)
+        state.country("DE")["cells"].update({
+            f"volkswagen/golf/{year - 1}": {"at": crawl._iso(crawl._utcnow()), "results": 90},
+            f"volkswagen/golf/{year - 3}": {"at": crawl._iso(week_ago), "results": 20}})
         state.save()
 
         def no_client(*a, **k):
@@ -999,17 +1237,20 @@ class TestDryRun:
         monkeypatch.setattr(crawl, "_client_factory", no_client)
         config = tmp_path / "m.yaml"
         config.write_text("defaults:\n  years_back: 3\n  daily_budget: 50\n"
+                          "  cell_max_age_days: 7\n"
                           "countries:\n  DE:\n    makes: [volkswagen]\n", encoding="utf-8")
         rc = crawl.main(["--dry-run", "--db", fresh_schema, "--state", str(state.path),
                          "--config", str(config), "--country", "de"])
         out = capsys.readouterr().out
         assert rc == 0
         assert "[as24_de] discovery: 0/1 makes to read; inventory: 1 models to probe; " in out
-        assert "harvest: 1 models kept, 3 cells stale enough to fetch; budget 50" in out
+        assert ("harvest: 1 models kept, 3 cells stale enough to fetch, 30 a night; "
+                "budget 50") in out
         lines = [line for line in out.splitlines() if "→ /lst/volkswagen/golf" in line]
-        assert [line.split()[2] for line in lines] == [str(year), str(year - 2), str(year - 3)]
-        assert all("(last seen never)" in line for line in lines[:2])
-        assert "(last seen never)" not in lines[2]
+        assert [line.split()[2] for line in lines] == [str(year - 2), str(year - 3), str(year)]
+        assert lines[0].endswith("(about 8 cars, last read never)")
+        assert lines[1].endswith(f"(about 20 cars, last read {crawl._iso(week_ago)})")
+        assert lines[2].endswith("(about 2 cars, last read never)")
 
 
 class TestNewCarsStayOut:
@@ -1131,30 +1372,31 @@ class TestExpiryNeedsEvidence:
         assert "8915 expired at 66d" in crawl.summary(result)
 
 
-class TestTheLogShowsTheEmptyCellMemory:
-    def test_it_counts_what_is_remembered_and_ages_the_oldest(self, tmp_path):
-        state = _state(tmp_path)
-        now = crawl._utcnow()
-        empty = state.country("DE")["empty_cells"]
-        empty["volkswagen/golf/2018"] = crawl._iso(now)
-        empty["volkswagen/golf/2017"] = crawl._iso(now - timedelta(days=9))
-        empty["opel/corsa/2016"] = crawl._iso(now - timedelta(days=3))
-        assert crawl.remembered_empties(state, "DE", now=now) == (3, 9)
+class TestTheLogShowsTheCoverage:
 
-    def test_an_empty_state_is_zero_rather_than_a_crash(self, tmp_path):
-        state = _state(tmp_path)
-        assert crawl.remembered_empties(state, "DE", now=crawl._utcnow()) == (0, 0)
+    @staticmethod
+    def _covered(tmp_path, cells):
+        state = _state(tmp_path, discovered=_golf_discovered(), inventory={
+            "volkswagen/golf": {"results": 900, "at": crawl._iso(NOW)},
+            "volkswagen/polo": {"results": 100, "at": crawl._iso(NOW)}})
+        state.country("DE")["cells"].update({
+            key: {"at": crawl._iso(NOW - timedelta(days=days)), "results": cars}
+            for key, (days, cars) in cells.items()})
+        return crawl.covered_pct(state, "DE", crawl.kept_models(_cfg(), state, "DE"),
+                                 now=NOW, window_days=21)
 
-    def test_an_unreadable_stamp_is_still_counted(self, tmp_path):
-        state = _state(tmp_path)
-        now = crawl._utcnow()
-        state.country("DE")["empty_cells"]["volkswagen/golf/2018"] = "не дата"
-        count, oldest = crawl.remembered_empties(state, "DE", now=now)
-        assert count == 1, "ячейка с нечитаемой отметкой пропала из счета"
-        assert oldest == 0
+    def test_it_is_the_share_of_the_sites_cars_in_cells_read_lately(self, tmp_path):
+        assert self._covered(tmp_path, {
+            "volkswagen/golf/2018": (3, 300), "volkswagen/polo/2018": (20, 50),
+            "volkswagen/golf/2017": (22, 400), "opel/corsa/2018": (1, 500)}) == 35
+
+    def test_nothing_read_is_zero_and_a_stale_total_never_passes_a_hundred(self, tmp_path):
+        assert self._covered(tmp_path, {}) == 0
+        assert self._covered(tmp_path, {"volkswagen/golf/2018": (3, 1500)}) == 100
+        assert crawl.covered_pct(_state(tmp_path), "DE", [], now=NOW, window_days=21) == 0
 
     def test_the_summary_line_carries_the_number(self):
-        result = crawl.CountryResult(code="DE", source="as24_de",
-                                     empty_remembered=3421, empty_oldest_days=13)
-        line = crawl.summary(result)
-        assert "3421 empty cells remembered (oldest 13d)" in line, line
+        line = crawl.summary(crawl.CountryResult(code="DE", source="as24_de", cells_read=30,
+                                                 cells_pending=10361, covered_pct=34))
+        assert "30/10361 cells read (0 with nothing, 0 failed)" in line
+        assert "cells on record hold 34% of the site's cars" in line, line

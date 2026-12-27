@@ -1,6 +1,7 @@
 defaults:
   years_back: 10
-  pages_per_cell: 2
+  pages_per_cell: 1
+  daily_cells: 30
   min_model_results: 40
   daily_budget: 900
   enrich_share: 0.5

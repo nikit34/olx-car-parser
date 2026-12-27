@@ -417,6 +417,7 @@ class DeListing:
     price_eur: float | None = None
     vat_label: str | None = None
     vat_reclaimable: bool | None = None
+    model_id: int | None = None
     model_group: str | None = None
     variant: str | None = None
     motor_type: str | None = None
@@ -689,6 +690,7 @@ def _to_listing(item: dict, mk: Market) -> DeListing | None:
         price_eur=price_eur,
         vat_label=vat_label,
         vat_reclaimable=vat_reclaimable,
+        model_id=_int(vehicle.get("modelId")),
         model_group=str(vehicle.get("modelGroup") or "").strip() or None,
         variant=str(vehicle.get("variant") or "").strip() or None,
         motor_type=str(vehicle.get("motorTypeName") or "").strip() or None,
