@@ -78,6 +78,8 @@ class Platform:
     it stays a bare hostname rather than a URL. ``legacy`` marks the weekly
     German benchmark behind the import pages. Its source string predates
     per-country sources, and its rows must still resolve to a country.
+    ``paused`` marks a site we do not read until its owner agrees. Its rows
+    stay in the table, and its country's corpus leaves them out.
     """
 
     source: str
@@ -85,6 +87,7 @@ class Platform:
     name: str
     host: str
     legacy: bool = False
+    paused: bool = False
 
 
 PLATFORMS: dict[str, Platform] = {
@@ -93,7 +96,7 @@ PLATFORMS: dict[str, Platform] = {
     "as24_de": Platform("as24_de", "DE", "AutoScout24", "autoscout24.de"),
     "as24_fr": Platform("as24_fr", "FR", "AutoScout24", "autoscout24.fr"),
     "as24_it": Platform("as24_it", "IT", "AutoScout24", "autoscout24.it"),
-    "ka_de": Platform("ka_de", "DE", "Kleinanzeigen", "kleinanzeigen.de"),
+    "ka_de": Platform("ka_de", "DE", "Kleinanzeigen", "kleinanzeigen.de", paused=True),
     "pv_fr": Platform("pv_fr", "FR", "ParuVendu", "paruvendu.fr"),
     "autoscout24": Platform("autoscout24", "DE", "AutoScout24", "autoscout24.de",
                             legacy=True),

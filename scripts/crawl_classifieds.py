@@ -20,7 +20,8 @@ A car is stored only under a model name the country's AutoScout24 corpus uses.
 have one, next to "320" and "C 220".
 
 robots.txt is read live before the first page. A 403 or a 429 ends the night for
-that platform then and there.
+that platform then and there. A platform marked ``paused`` in ``src.countries``
+is not read at all.
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from src.countries import code_for_source, source_for  # noqa: E402
+from src.countries import PLATFORMS, code_for_source, source_for  # noqa: E402
 from src.models.listing import Listing  # noqa: E402
 from src.parser import kleinanzeigen_de as ka  # noqa: E402
 from src.parser import paruvendu_fr as pv  # noqa: E402
@@ -110,12 +111,17 @@ class PlatformConfig:
 
 
 def load_platforms(path: str | Path = DEFAULT_CONFIG) -> dict[str, PlatformConfig]:
-    """The ``platforms`` section, each platform with the makes of its country."""
+    """The ``platforms`` section, each platform with the makes of its country.
+
+    A paused one is left out, so its settings wait in the file for its return.
+    """
     doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     out: dict[str, PlatformConfig] = {}
     for source, settings in (doc.get("platforms") or {}).items():
         if source not in READERS:
             raise ValueError(f"no reader for platform {source!r}")
+        if PLATFORMS[source].paused:
+            continue
         makes = tuple(doc["countries"][code_for_source(source)]["makes"])
         out[source] = PlatformConfig(makes=makes, **(settings or {}))
     return out

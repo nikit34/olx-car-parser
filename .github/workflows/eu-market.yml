@@ -65,7 +65,7 @@ jobs:
           fi
           .venv/bin/python -m pip install -q -e .
 
-      - name: Crawl AutoScout24, Kleinanzeigen and ParuVendu
+      - name: Crawl AutoScout24 and ParuVendu
         id: crawl
         env:
           PYTHONPATH: ${{ github.workspace }}

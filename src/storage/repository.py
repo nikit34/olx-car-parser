@@ -2046,11 +2046,12 @@ def get_country_listings_df(session: Session, country_code: str) -> pd.DataFrame
     model-year once in a few weeks. Its car counts while it is on sale and the
     nightly crawl does not have the same advert. One that it lost sight of is
     left out, because the day it went is unknown and would pass for a selling
-    time.
+    time. A paused platform's cars are left out whether on sale or not.
     """
     from src.countries import PLATFORMS
 
     frame = get_listings_df(session, country_code=str(country_code).upper())
+    frame = frame[~frame["source"].isin([p.source for p in PLATFORMS.values() if p.paused])]
     weekly = frame["source"].isin([p.source for p in PLATFORMS.values() if p.legacy])
     on_sale = frame["is_active"] == True  # noqa: E712
     nightly = frame.loc[on_sale & ~weekly, "external_id"]

@@ -9,12 +9,14 @@ ones the country's pages already use.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import httpx
 import pytest
 
 from scripts import crawl_classifieds as crawl
+from src.countries import PLATFORMS
 from src.models.listing import Listing, PriceSnapshot
 from src.parser.model_vocabulary import ModelVocabulary
 from src.storage.repository import upsert_import_listings
@@ -67,6 +69,12 @@ class Site:
 @pytest.fixture
 def site():
     return Site()
+
+
+@pytest.fixture
+def nothing_paused(monkeypatch):
+    monkeypatch.setattr(crawl, "PLATFORMS",
+                        {source: replace(p, paused=False) for source, p in PLATFORMS.items()})
 
 
 @pytest.fixture
@@ -373,7 +381,7 @@ class TestTheRun:
         assert found.resolve("renault", "Clio V", "Clio") == ("Renault", "Clio")
         assert len(crawl.load_vocabulary(db_session, "IT", tmp_path / "none.json")) == 0
 
-    def test_a_crash_on_one_platform_leaves_the_other_running(self, tmp_path):
+    def test_a_crash_on_one_platform_leaves_the_other_running(self, tmp_path, nothing_paused):
         class Session:
             def close(self):
                 pass
@@ -404,7 +412,18 @@ class TestTheRun:
 
 class TestTheConfig:
 
-    def test_every_platform_reads_the_makes_of_its_country(self):
+    def test_a_paused_platform_is_not_read_even_by_name(self, monkeypatch, capsys):
+        def opened(*args, **kwargs):
+            raise AssertionError("a paused platform was opened")
+
+        for step in ("init_db", "run", "dry_run"):
+            monkeypatch.setattr(crawl, step, opened)
+        assert PLATFORMS["ka_de"].paused and set(crawl.load_platforms()) == {"pv_fr"}
+        for asked in (["--source", "ka_de"], ["--country", "DE"], ["--source", "ka_de", "--dry-run"]):
+            assert crawl.main(asked) == 0
+        assert capsys.readouterr().out.count("no classified is read") == 3
+
+    def test_every_platform_reads_the_makes_of_its_country(self, nothing_paused):
         platforms = crawl.load_platforms()
         assert set(platforms) == set(crawl.READERS)
         for source, config in platforms.items():

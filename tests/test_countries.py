@@ -118,6 +118,9 @@ class TestThePlatforms:
             "IT": ("as24_it",)}
         assert [s for s, p in PLATFORMS.items() if p.legacy] == ["autoscout24"]
 
+    def test_kleinanzeigen_is_paused_and_nothing_else(self):
+        assert [s for s, p in PLATFORMS.items() if p.paused] == ["ka_de"]
+
     def test_a_classified_stamps_its_rows_with_its_market(self):
         assert [code_for_source(s) for s in ("ka_de", "pv_fr")] == ["DE", "FR"]
 

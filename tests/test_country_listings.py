@@ -121,6 +121,13 @@ class TestCountryListingsFrame:
         assert list(de.index) == [0, 1, 2, 3]
         assert len(get_import_listings_df(db_session)) == 4, "the import pages still see them all"
 
+    def test_a_paused_platforms_cars_stay_in_the_table_and_out_of_the_country(self, db_session):
+        upsert_import_listings(db_session, _rows() + _rows("ka_de"))
+        retire_import_listings(db_session, "ka_de", ["de-1"])
+        de = get_country_listings_df(db_session, "DE")
+        assert set(de["olx_id"]) == {"as24_de:de-0", "as24_de:de-1"}
+        assert len(get_import_listings_df(db_session, "ka_de")) == 2
+
     def test_the_code_is_case_insensitive(self, db_session):
         upsert_import_listings(db_session, _rows())
         assert len(get_country_listings_df(db_session, "de")) == 2
