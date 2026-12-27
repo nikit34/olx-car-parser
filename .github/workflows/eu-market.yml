@@ -13,6 +13,10 @@ on:
         description: "Comma-separated country codes to crawl, train and build"
         type: string
         default: "DE,FR,IT"
+      accept_model:
+        description: "Publish the new models even if the quality gate rejects them (after a deliberate change)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -110,17 +114,26 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: |
           trained=()
+          rejected=()
           IFS=',' read -ra CCS <<< "$COUNTRIES"
           for cc in "${CCS[@]}"; do
             cc="$(echo "$cc" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
             [ -n "$cc" ] || continue
-            if .venv/bin/python -m src.cli train-model --country "$cc"; then
+            rc=0
+            .venv/bin/python -m src.cli train-model --country "$cc" ${{ inputs.accept_model && '--accept' || '' }} || rc=$?
+            if [ $rc -eq 0 ]; then
               trained+=("$cc")
+            elif [ $rc -eq 3 ]; then
+              rejected+=("$cc")
             else
               echo "::warning::train-model --country $cc produced no bundle (row floor or training error) — its pages ship asking-only"
             fi
           done
           echo "trained=$(IFS=,; echo "${trained[*]}")" >> "$GITHUB_OUTPUT"
+          if [ ${#rejected[@]} -gt 0 ]; then
+            echo "::error::rejected price models: ${rejected[*]}. Their pages keep the previous ones, the reasons are above. If the change is deliberate, run this workflow with accept_model"
+            exit 3
+          fi
 
       - name: Build country blobs
         id: build_blobs

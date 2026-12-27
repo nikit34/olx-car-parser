@@ -503,6 +503,13 @@ jobs:
           # Surface to the upload step so we don't re-publish a stale
           # bundle when training failed.
           echo "train_rc=$TRAIN_RC" >> "$GITHUB_OUTPUT"
+          if [ $TRAIN_RC -eq 0 ] || [ $TRAIN_RC -eq 3 ]; then
+            echo "model_usable=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ $TRAIN_RC -eq 3 ]; then
+            echo "::error::the new price model was rejected, the site keeps the previous one. Reasons are in the train-model log above. If the change is deliberate, run Retrain model with accept_model"
+            exit 3
+          fi
           if [ $TRAIN_RC -ne 0 ]; then
             echo "::error::train-model failed (rc=$TRAIN_RC) — see log above"
             exit $TRAIN_RC
@@ -516,7 +523,7 @@ jobs:
         # is independent of the price model but cheap enough to bundle
         # here so we get one daily refresh of all three together.
         id: train_aux_models
-        if: ${{ !cancelled() && steps.train_model.outputs.train_rc == '0' }}
+        if: ${{ !cancelled() && steps.train_model.outputs.model_usable == 'true' }}
         timeout-minutes: 20
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -591,7 +598,7 @@ jobs:
         # No-ops (exit 0) when neither provider key is set or every daily
         # budget is spent, and `|| warn` keeps a genuine error non-fatal — the
         # deal feed still builds from the raw pipeline either way.
-        if: ${{ !cancelled() && env.WITH_LLM == 'true' && steps.train_model.outputs.train_rc == '0' }}
+        if: ${{ !cancelled() && env.WITH_LLM == 'true' && steps.train_model.outputs.model_usable == 'true' }}
         timeout-minutes: 20
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -624,7 +631,7 @@ jobs:
         #
         # No-ops (exit 0) without a key, without budget, or with nothing
         # surfaced; `|| warn` keeps a genuine failure non-fatal.
-        if: ${{ !cancelled() && env.WITH_LLM == 'true' && steps.train_model.outputs.train_rc == '0' }}
+        if: ${{ !cancelled() && env.WITH_LLM == 'true' && steps.train_model.outputs.model_usable == 'true' }}
         timeout-minutes: 20
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -646,7 +653,7 @@ jobs:
         # predictions break the deal feed; we'd rather keep yesterday's
         # release than publish a no-deal build.
         id: build_dashboard
-        if: ${{ !cancelled() && steps.train_model.outputs.train_rc == '0' }}
+        if: ${{ !cancelled() && steps.train_model.outputs.model_usable == 'true' }}
         timeout-minutes: 10
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -661,7 +668,7 @@ jobs:
         # so the cards have working thumbnails. Worker fetches each JSON from
         # the latest-data Release and caches 5 min in KV.
         id: build_hot_deals
-        if: ${{ !cancelled() && steps.train_model.outputs.train_rc == '0' }}
+        if: ${{ !cancelled() && steps.train_model.outputs.model_usable == 'true' }}
         timeout-minutes: 15
         env:
           PYTHONPATH: ${{ github.workspace }}

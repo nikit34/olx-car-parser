@@ -19,6 +19,11 @@ name: Retrain model
 # witnesses from whatever the last scrape captured.
 on:
   workflow_dispatch:
+    inputs:
+      accept_model:
+        description: "Publish the new model even if the quality gate rejects it (after a deliberate change)"
+        type: boolean
+        default: false
 
 # Needed for `gh release upload` (the repo's default workflow token is read-only).
 # Mirrors scrape.yml.
@@ -79,7 +84,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: |
           set +e
-          .venv/bin/python -m src.cli train-model > /tmp/train.log 2>&1 &
+          .venv/bin/python -m src.cli train-model ${{ inputs.accept_model && '--accept' || '' }} > /tmp/train.log 2>&1 &
           TRAIN_PID=$!
           .venv/bin/python -m src.cli eval-model --time-backtest --splits 5 > /tmp/backtest.log 2>&1 &
           BT_PID=$!
@@ -93,6 +98,13 @@ jobs:
           cat /tmp/backtest.log
           if [ $BT_RC -ne 0 ]; then echo "::warning::eval-model failed (rc=$BT_RC) — non-fatal"; fi
           echo "train_rc=$TRAIN_RC" >> "$GITHUB_OUTPUT"
+          if [ $TRAIN_RC -eq 0 ] || [ $TRAIN_RC -eq 3 ]; then
+            echo "model_usable=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ $TRAIN_RC -eq 3 ]; then
+            echo "::error::the new price model was rejected, the site keeps the previous one. Reasons are in the train-model log above. If the change is deliberate, run Retrain model with accept_model"
+            exit 3
+          fi
           if [ $TRAIN_RC -ne 0 ]; then
             echo "::error::train-model failed (rc=$TRAIN_RC) — see log above"
             exit $TRAIN_RC
@@ -100,7 +112,7 @@ jobs:
 
       - name: Train anomaly + hazard + detect re-listings
         id: train_aux_models
-        if: ${{ !cancelled() && steps.train_model.outputs.train_rc == '0' }}
+        if: ${{ !cancelled() && steps.train_model.outputs.model_usable == 'true' }}
         timeout-minutes: 20
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -148,7 +160,7 @@ jobs:
 
       - name: Build dashboard witnesses
         id: build_dashboard
-        if: ${{ !cancelled() && steps.train_model.outputs.train_rc == '0' }}
+        if: ${{ !cancelled() && steps.train_model.outputs.model_usable == 'true' }}
         timeout-minutes: 10
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -158,7 +170,7 @@ jobs:
 
       - name: Build hot_deals feeds for flipper-club
         id: build_hot_deals
-        if: ${{ !cancelled() && steps.train_model.outputs.train_rc == '0' }}
+        if: ${{ !cancelled() && steps.train_model.outputs.model_usable == 'true' }}
         timeout-minutes: 15
         env:
           PYTHONPATH: ${{ github.workspace }}

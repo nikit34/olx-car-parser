@@ -1398,7 +1398,49 @@ def alerts():
 _COUNTRY_MIN_TRAIN_ROWS = 1500
 
 
-def _train_country_model(cc: str) -> None:
+def _refuse_bad_model(
+    cc: str, metrics: dict, models: dict, cat_maps: dict, calibrator,
+    oof_preds: dict, cars: pd.DataFrame, accept: bool,
+) -> None:
+    """Exit before anything is saved when the new model fails the publish gate.
+
+    Exit code 3 means the previous bundle is still usable, so the feeds can be
+    built with it; 1 means there is nothing to fall back on. ``accept`` lets
+    the model through and restarts the comparison baseline from this run.
+    """
+    import math
+
+    from src.analytics.model_gate import (
+        ACCEPTED_BY_HAND, REJECTED_EXIT_CODE, USABLE_MODEL_AGE_HOURS, review_model,
+    )
+    from src.analytics.price_model import (
+        load_metrics_history, load_model, load_oof_history,
+    )
+
+    problems = review_model(
+        country=cc, metrics=metrics, models=models, cat_maps=cat_maps,
+        median_calibrator=calibrator, oof_preds=oof_preds, cars=cars,
+        history=load_metrics_history(cc),
+        published=load_oof_history(cc, max_age_hours=math.inf)[0],
+    )
+    if not problems:
+        typer.echo(f"{cc} model passed the publish gate")
+        return
+    if accept:
+        metrics[ACCEPTED_BY_HAND] = True
+        for problem in problems:
+            typer.echo(f"::warning::{cc} model accepted by hand although {problem}")
+        return
+    for problem in problems:
+        typer.echo(f"::error::{cc} model rejected: {problem}")
+    if load_model(max_age_hours=USABLE_MODEL_AGE_HOURS, country=cc) is None:
+        typer.echo(f"{cc}: no earlier model is usable, nothing to publish")
+        raise typer.Exit(1)
+    typer.echo(f"{cc}: the previous model stays in use")
+    raise typer.Exit(REJECTED_EXIT_CODE)
+
+
+def _train_country_model(cc: str, accept: bool = False) -> None:
     """``train-model --country`` for an AutoScout24 market (DE/FR/IT).
 
     Reads that country's rows from ``import_listings`` in the listings-frame
@@ -1449,6 +1491,7 @@ def _train_country_model(cc: str) -> None:
         models, cat_maps, metrics, oof_preds, calibrator, uncertainty,
         importance_df, grouped_importance_df, shap_importance_df,
     ) = result
+    _refuse_bad_model(cc, metrics, models, cat_maps, calibrator, oof_preds, active, accept)
     save_model(
         models, cat_maps, metrics,
         oof_preds=oof_preds,
@@ -1473,6 +1516,11 @@ def train_model(
         help="Market to train: PT (OLX, default) or an AutoScout24 country code "
              "(DE/FR/IT) read from import_listings; artefacts get a _{cc} suffix.",
     ),
+    accept: bool = typer.Option(
+        False, "--accept",
+        help="Publish the model even if the gate rejects it, after a deliberate change "
+             "of the target or the data.",
+    ),
 ):
     """Train price model and save to data/price_model.joblib.
 
@@ -1481,7 +1529,7 @@ def train_model(
     """
     cc = (country or "PT").strip().upper()
     if cc != "PT":
-        _train_country_model(cc)
+        _train_country_model(cc, accept)
         return
 
     from src.storage.repository import get_listings_df
@@ -1536,6 +1584,7 @@ def train_model(
         models, cat_maps, metrics, oof_preds, calibrator, uncertainty,
         importance_df, grouped_importance_df, shap_importance_df,
     ) = result
+    _refuse_bad_model(cc, metrics, models, cat_maps, calibrator, oof_preds, active, accept)
     oof_preds, oof_state = average_oof_preds(oof_preds, active, load_oof_history())
     run_counts = [runs for runs, _car in oof_state.values()]
     console.print(

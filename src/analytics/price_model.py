@@ -1899,11 +1899,13 @@ def _oof_identity(listings_df: pd.DataFrame) -> dict[str, int]:
     return dict(zip(listings_df["olx_id"].astype(str), hashes.tolist()))
 
 
-def load_oof_history(country: str | None = None) -> tuple[OofPreds, OofState]:
+def load_oof_history(
+    country: str | None = None, max_age_hours: float = _OOF_HISTORY_MAX_AGE_HOURS,
+) -> tuple[OofPreds, OofState]:
     model_path = artifact_paths(country)["model"]
     if not model_path.exists():
         return {}, {}
-    if (time.time() - model_path.stat().st_mtime) / 3600 > _OOF_HISTORY_MAX_AGE_HOURS:
+    if (time.time() - model_path.stat().st_mtime) / 3600 > max_age_hours:
         return {}, {}
     try:
         bundle = joblib.load(model_path)
