@@ -71,6 +71,8 @@ const STRINGS_DE = {
   "geo.cta": "Zum deutschen Markt",
   "geo.close": "Schließen",
   "common.eyebrow": "UNABHÄNGIGE BEWERTUNG · {source}",
+  "common.and": "und",
+  "common.or": "oder",
   "common.listings": "Angebote",
   "common.listing_one": "Angebot",
   "common.median": "Median",
@@ -268,7 +270,7 @@ const STRINGS_DE = {
   "av.placeholder": "Link zum Angebot auf {source} einfügen",
   "av.btn": "Bewerten&nbsp;&nbsp;→",
   "av.note": "Unverbindlicher Richtwert · unabhängig · kein Händler, kein Vermittler",
-  "av.notfound": "Dieses Angebot haben wir noch nicht in unserer Datenbank. Wir erfassen die meisten aktiven Angebote auf {source}, aber nicht alle – prüfe den Link oder wähle unten Modell und Erstzulassung.",
+  "av.notfound": "Dieses Angebot haben wir noch nicht in unserer Datenbank. Wir erfassen nur einen Teil der aktiven Angebote auf {source} – prüfe den Link oder wähle unten Modell und Erstzulassung.",
   "av.spec_h": "Kein Inserat? Wähle dein Auto",
   "av.spec_model": "Modell…",
   "av.spec_year": "Erstzulassung",
@@ -495,6 +497,8 @@ const STRINGS_FR = {
   "geo.cta": "Voir le marché français",
   "geo.close": "Fermer",
   "common.eyebrow": "COTE INDÉPENDANTE · {source}",
+  "common.and": "et",
+  "common.or": "ou",
   "common.listings": "annonces",
   "common.listing_one": "annonce",
   "common.median": "médiane",
@@ -692,7 +696,7 @@ const STRINGS_FR = {
   "av.placeholder": "Colle le lien de l'annonce {source}",
   "av.btn": "Estimer&nbsp;&nbsp;→",
   "av.note": "Estimation indicative · indépendante · ni concessionnaire, ni intermédiaire",
-  "av.notfound": "Cette annonce n'est pas encore dans notre base. Nous relevons la plupart des annonces actives de {source}, mais pas toutes – vérifie le lien ou choisis le modèle et l'année ci-dessous.",
+  "av.notfound": "Cette annonce n'est pas encore dans notre base. Nous ne relevons qu'une partie des annonces actives de {source} – vérifie le lien ou choisis le modèle et l'année ci-dessous.",
   "av.spec_h": "Pas d'annonce ? Choisis ta voiture",
   "av.spec_model": "Modèle…",
   "av.spec_year": "1ère immatriculation",
@@ -919,6 +923,8 @@ const STRINGS_IT = {
   "geo.cta": "Vai al mercato italiano",
   "geo.close": "Chiudi",
   "common.eyebrow": "VALUTAZIONE INDIPENDENTE · {source}",
+  "common.and": "e",
+  "common.or": "o",
   "common.listings": "annunci",
   "common.listing_one": "annuncio",
   "common.median": "mediana",
@@ -1116,7 +1122,7 @@ const STRINGS_IT = {
   "av.placeholder": "Incolla il link dell'annuncio su {source}",
   "av.btn": "Valuta&nbsp;&nbsp;→",
   "av.note": "Stima indicativa · indipendente · non siamo concessionari né intermediari",
-  "av.notfound": "Questo annuncio non è ancora nel nostro archivio. Rileviamo la maggior parte degli annunci attivi su {source}, ma non tutti – controlla il link oppure scegli modello e anno qui sotto.",
+  "av.notfound": "Questo annuncio non è ancora nel nostro archivio. Rileviamo solo una parte degli annunci attivi su {source} – controlla il link oppure scegli modello e anno qui sotto.",
   "av.spec_h": "Nessun annuncio? Scegli la tua auto",
   "av.spec_model": "Modello…",
   "av.spec_year": "Immatricolazione",
@@ -1343,6 +1349,8 @@ const STRINGS_PT = {
   "geo.cta": "Ver o mercado português",
   "geo.close": "Fechar",
   "common.eyebrow": "AVALIAÇÃO INDEPENDENTE · {source}",
+  "common.and": "e",
+  "common.or": "ou",
   "common.listings": "anúncios",
   "common.listing_one": "anúncio",
   "common.median": "mediana",
@@ -1745,29 +1753,39 @@ const STRINGS_PT = {
   "llms.other_full": "Visão completa de todos os mercados",
 };
 
+const UUID_AT_THE_END = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/*$/i;
+
+export const PLATFORMS = {
+  as24_de: { country: "de", name: "AutoScout24", host: "autoscout24.de", advert: "/angebote/", id: UUID_AT_THE_END },
+  as24_fr: { country: "fr", name: "AutoScout24", host: "autoscout24.fr", advert: "/offres/", id: UUID_AT_THE_END },
+  as24_it: { country: "it", name: "AutoScout24", host: "autoscout24.it", advert: "/annunci/", id: UUID_AT_THE_END },
+  ka_de: { country: "de", name: "Kleinanzeigen", host: "kleinanzeigen.de", id: /\/(\d{8,})(?:-\d+-\d+)?\/*$/ },
+  pv_fr: { country: "fr", name: "ParuVendu", host: "paruvendu.fr", id: /\/(\d{8,})[0-9a-z]*\/*$/i },
+};
+
 export const LOCALES = {
   pt: {
     code: "pt", country: "PT", lang: "pt-PT", ogLocale: "pt_PT", countryName: "Portugal",
     prefix: "/pt", flag: "🇵🇹", name: "Português", collate: "pt",
-    source: { name: "OLX", host: "olx.pt", url: "https://www.olx.pt" },
+    source: { name: "OLX", any: "OLX", main: "OLX" },
     routes: ROUTES.pt, strings: STRINGS_PT,
   },
   de: {
     code: "de", country: "DE", lang: "de-DE", ogLocale: "de_DE", countryName: "Deutschland",
     prefix: "/de", flag: "🇩🇪", name: "Deutsch", collate: "de",
-    source: { name: "AutoScout24", host: "autoscout24.de", url: "https://www.autoscout24.de" },
+    source: { name: "AutoScout24", any: "AutoScout24", main: "AutoScout24" },
     routes: ROUTES.de, strings: STRINGS_DE,
   },
   fr: {
     code: "fr", country: "FR", lang: "fr-FR", ogLocale: "fr_FR", countryName: "France",
     prefix: "/fr", flag: "🇫🇷", name: "Français", collate: "fr",
-    source: { name: "AutoScout24", host: "autoscout24.fr", url: "https://www.autoscout24.fr" },
+    source: { name: "AutoScout24", any: "AutoScout24", main: "AutoScout24" },
     routes: ROUTES.fr, strings: STRINGS_FR,
   },
   it: {
     code: "it", country: "IT", lang: "it-IT", ogLocale: "it_IT", countryName: "Italia",
     prefix: "/it", flag: "🇮🇹", name: "Italiano", collate: "it",
-    source: { name: "AutoScout24", host: "autoscout24.it", url: "https://www.autoscout24.it" },
+    source: { name: "AutoScout24", any: "AutoScout24", main: "AutoScout24" },
     routes: ROUTES.it, strings: STRINGS_IT,
   },
 };
@@ -2141,16 +2159,50 @@ function escapeAttr(s) {
   return String(s).replace(/"/g, "&quot;");
 }
 
-export function parseAs24Id(q) {
-  const s = String(q || "").trim();
-  if (!s) return null;
-  const uuid = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*$/i.exec(s.replace(/[?#].*$/, "").replace(/\/+$/, ""));
-  if (uuid) return uuid[1].toLowerCase();
-  if (/^https?:\/\//i.test(s)) return null;
-  return /^[a-z0-9][a-z0-9-]{3,60}$/i.test(s) ? s.toLowerCase() : null;
+function joined(names, word) {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ${word} ${names[names.length - 1]}`;
+}
+
+export function setMarketSources(code, sources) {
+  const l = LOCALES[code];
+  if (!l || code === "pt") return;
+  const own = (Array.isArray(sources) ? sources : []).filter(k => PLATFORMS[k] && PLATFORMS[k].country === code);
+  const names = (own.length ? own : [`as24_${code}`]).map(k => PLATFORMS[k].name);
+  l.source = {
+    name: joined(names, l.strings["common.and"]),
+    any: joined(names, l.strings["common.or"]),
+    main: PLATFORMS[`as24_${code}`].name,
+  };
+}
+
+export function platformOf(loc, olxId) {
+  return PLATFORMS[String(olxId || "").split(":")[0]] || PLATFORMS[`as24_${resolve(loc).code}`];
 }
 
 export function valuationKey(loc, id) {
   const l = resolve(loc);
   return `as24_${l.code}:${id}`;
+}
+
+export function parseListing(loc, q) {
+  const code = resolve(loc).code;
+  const text = String(q || "").trim();
+  if (!text) return null;
+  if (text.includes("/")) {
+    let url;
+    try { url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`); } catch (_) { return null; }
+    for (const [source, p] of Object.entries(PLATFORMS)) {
+      if (p.country !== code || !`.${url.hostname}`.endsWith(`.${p.host}`)) continue;
+      const found = p.id.exec(url.pathname);
+      return found ? { key: `${source}:${found[1].toLowerCase()}`, url: url.href } : null;
+    }
+    const uuid = UUID_AT_THE_END.exec(url.pathname);
+    return uuid ? { key: valuationKey(loc, uuid[1].toLowerCase()), url: null } : null;
+  }
+  const numbered = Object.keys(PLATFORMS).find(k => PLATFORMS[k].country === code && !PLATFORMS[k].advert);
+  if (numbered && /^\d{8,}$/.test(text)) return { key: `${numbered}:${text}`, url: null };
+  if (!/^[a-z0-9][a-z0-9-]{3,60}$/i.test(text)) return null;
+  const id = text.toLowerCase();
+  const own = PLATFORMS[`as24_${code}`];
+  return { key: valuationKey(loc, id), url: `https://www.${own.host}${own.advert}${encodeURIComponent(id)}` };
 }

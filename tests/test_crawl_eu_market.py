@@ -891,7 +891,8 @@ class TestFeedRefresh:
         path = tmp_path / "hot_deals_de_all.json"
         path.write_text("{broken", encoding="utf-8")
         assert crawl.feed_deals("DE", tmp_path) == []
-        path.write_text(json.dumps({"deals": [{"olx_id": "as24_de:a"}, "junk"]}), encoding="utf-8")
+        path.write_text(json.dumps({"deals": [{"olx_id": "as24_de:a"}, "junk",
+                                              {"olx_id": "ka_de:3608245320"}]}), encoding="utf-8")
         assert crawl.feed_deals("DE", tmp_path) == [{"olx_id": "as24_de:a"}]
 
     def test_a_country_run_finds_the_published_deals_before_anything_else(self, tmp_path,

@@ -27,8 +27,8 @@ from dataclasses import asdict, dataclass, field
 def merge_patch(row: dict, patch: dict, corrects: tuple[str, ...] = ()) -> dict:
     """Lay an advert's fields over a card without overwriting what it knew.
 
-    The advert is richer but not uniformly better. Kleinanzeigen prints the
-    exact mileage on the card and rounds it to a bracket on the advert, so a
+    The advert is richer but not uniformly better. A Kleinanzeigen card has the
+    exact mileage and the advert's data block a rounded one, so a
     patch fills gaps by default, and only the keys a reader names in its own
     ``CORRECTS`` — the ones its card is known to get wrong — may replace a
     value. AutoScout24 names none, because its card and its advert come from

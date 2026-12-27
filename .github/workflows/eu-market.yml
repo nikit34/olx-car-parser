@@ -1,4 +1,4 @@
-name: EU market (AutoScout24 DE/FR/IT)
+name: EU market (DE/FR/IT)
 
 on:
   schedule:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       budget:
-        description: "Hard cap on requests per country; empty leaves it to config/eu_markets.yaml"
+        description: "Hard cap on requests per platform; empty leaves it to config/eu_markets.yaml"
         type: string
         default: ""
       countries:
@@ -61,7 +61,7 @@ jobs:
           fi
           .venv/bin/python -m pip install -q -e .
 
-      - name: Crawl AutoScout24
+      - name: Crawl AutoScout24, Kleinanzeigen and ParuVendu
         id: crawl
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -75,14 +75,33 @@ jobs:
           done
           budget="${{ inputs.budget }}"
           [ -n "$budget" ] && args+=(--budget "$budget")
+          .venv/bin/python scripts/crawl_classifieds.py "${args[@]}" > classifieds.log 2>&1 &
+          classifieds=$!
           .venv/bin/python scripts/crawl_eu_market.py "${args[@]}"
           rc=$?
+          wait "$classifieds"
+          classifieds_rc=$?
+          cat classifieds.log
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          if [ $classifieds_rc -eq 2 ]; then
+            echo "::warning::a classified turned us away before its budget was spent, tomorrow picks up"
+          elif [ $classifieds_rc -ne 0 ]; then
+            echo "::error::no classified could be read, see the end of this step's log"
+          fi
           if [ $rc -eq 2 ]; then
             echo "::warning::a country stopped early (AutoScout24 backed us off, or its link went down) — the rest of the run stands, tomorrow picks up"
-            exit 0
+            rc=0
+          fi
+          if [ $rc -eq 0 ] && [ $classifieds_rc -ne 2 ]; then
+            rc=$classifieds_rc
           fi
           exit $rc
+
+      - name: Link the cars two platforms advertise
+        if: ${{ !cancelled() }}
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: .venv/bin/python scripts/crawl_classifieds.py --link-duplicates
 
       - name: Train price models per country
         id: train

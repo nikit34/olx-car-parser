@@ -21,7 +21,7 @@ import threading
 import httpx
 import pandas as pd
 from sqlalchemy import func, or_ as _or_, select, text as sa_text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from src.models.listing import Listing, PriceSnapshot, MarketStats, UnmatchedListing
 from src.models.photo import ListingPhoto
@@ -900,6 +900,90 @@ def deduplicate_same_platform(session: Session) -> int:
     return marked
 
 
+MARKET_COPY_KM_TOLERANCE = 0.005
+MARKET_COPY_PRICE_TOLERANCE = 0.05
+MARKET_COPY_MIN_KM = 1000
+
+
+def deduplicate_market(session: Session, country_code: str) -> int:
+    """Point a classified's copy of a car at the AutoScout24 row of the same car.
+
+    A foreign dealer advertises one car on every site, so a market read from two
+    platforms holds it twice. A pair is one car when make, year and postcode are
+    equal, the odometers agree within 0.5 % and the prices within 5 %. The model
+    is not asked for, because the two sites name one car differently often enough
+    to hide half of the pairs. Under 1000 km, where a dealer has a row of
+    identical cars, the model has to agree as well.
+
+    A copy whose AutoScout24 row is no longer for sale is a car of its own again,
+    otherwise a car still advertised would vanish from its market. Neither step
+    is a sighting, so ``last_seen_at`` stays on the day the advert was last read.
+
+    Returns the number of newly marked copies.
+    """
+    from src.countries import platforms_for, source_for
+
+    primary = source_for(country_code)
+    classifieds = [p.source for p in platforms_for(country_code)
+                   if p.source != primary and not p.legacy]
+    original = aliased(Listing)
+    session.query(Listing).filter(
+        Listing.source.in_(classifieds),
+        Listing.duplicate_of.isnot(None),
+        ~session.query(original.id).filter(original.olx_id == Listing.duplicate_of,
+                                           original.is_active.isnot(False)).exists(),
+    ).update({Listing.duplicate_of: None, Listing.last_seen_at: Listing.last_seen_at},
+             synchronize_session=False)
+
+    rows = (session.query(Listing.id, Listing.olx_id, Listing.source, Listing.brand,
+                          Listing.model, Listing.year, Listing.mileage_km, Listing.zip_code)
+            .filter(Listing.source.in_([primary, *classifieds]),
+                    Listing.is_active.isnot(False),
+                    Listing.duplicate_of.is_(None),
+                    Listing.year.isnot(None),
+                    Listing.mileage_km > 0,
+                    Listing.zip_code.isnot(None))
+            .all())
+    originals: dict[tuple, list] = {}
+    copies = []
+    for row in rows:
+        if row.source == primary:
+            key = (row.brand.lower(), row.year, row.zip_code)
+            originals.setdefault(key, []).append(row)
+        else:
+            copies.append(row)
+
+    pairs = [(copy, [row for row in originals.get(
+                         (copy.brand.lower(), copy.year, copy.zip_code), [])
+                     if _mileage_agrees(row.mileage_km, copy.mileage_km,
+                                        MARKET_COPY_KM_TOLERANCE)
+                     and (copy.mileage_km >= MARKET_COPY_MIN_KM or row.model == copy.model)])
+             for copy in copies]
+    pairs = [(copy, found) for copy, found in pairs if found]
+    ids = {row.id for copy, found in pairs for row in (copy, *found)}
+    latest: dict[int, float] = {}
+    for chunk in _chunked(ids):
+        latest.update(session.query(PriceSnapshot.listing_id, PriceSnapshot.price_eur)
+                      .filter(PriceSnapshot.listing_id.in_(chunk),
+                              PriceSnapshot.price_eur.isnot(None))
+                      .order_by(PriceSnapshot.scraped_at).all())
+
+    marked = 0
+    for copy, found in pairs:
+        price = latest.get(copy.id)
+        same = [row for row in found if price and latest.get(row.id)
+                and abs(latest[row.id] - price) / price <= MARKET_COPY_PRICE_TOLERANCE]
+        if not same:
+            continue
+        closest = min(same, key=lambda row: abs(row.mileage_km - copy.mileage_km))
+        session.query(Listing).filter(Listing.id == copy.id).update(
+            {Listing.duplicate_of: closest.olx_id, Listing.last_seen_at: Listing.last_seen_at},
+            synchronize_session=False)
+        marked += 1
+    session.commit()
+    return marked
+
+
 def compute_market_stats(
     session: Session,
     target_date: date | None = None,
@@ -1769,6 +1853,15 @@ def listings_with_body(session: Session, source: str, external_ids) -> set[str]:
                         Listing.body_type.isnot(None))
                 .all())
         out.update(str(row[0]) for row in rows)
+    return out
+
+
+def known_import_ids(session: Session, source: str, external_ids) -> set[str]:
+    """Which of these cars of *source* are stored already, for sale or not."""
+    out: set[str] = set()
+    for chunk in _chunked({str(e) for e in external_ids if str(e or "")}):
+        out.update(row[0] for row in session.query(Listing.external_id)
+                   .filter(Listing.source == source, Listing.external_id.in_(chunk)))
     return out
 
 

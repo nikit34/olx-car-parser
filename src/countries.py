@@ -1,7 +1,8 @@
 """The markets this project reads, and the one name each of them answers to.
 
 Portugal is the original corpus and comes off OLX; Germany, France and Italy
-are read from AutoScout24's national sites. Everything downstream needs to
+are read from AutoScout24's national sites, and Germany and France also from
+the classified where their private sellers advertise. Everything downstream needs to
 agree on three things per market — the ISO code the pages and the blobs are
 keyed by, the ``source`` string its rows carry in ``import_listings``, and the
 AutoScout24 host and country filter the crawler has to use — and when those
@@ -14,7 +15,7 @@ So the mapping lives here once, keyed by ISO code, and everything else asks:
 for the tld and the ``cy`` filter, the blob builder for the list of markets.
 
 A country is no longer one source. Portugal was always two platforms, and
-Germany and Italy are now two each; ``PLATFORMS`` is the full list and
+Germany and France are now two each; ``PLATFORMS`` is the full list and
 ``sources_for`` is what a per-country read filters on. It is also how a row
 gets its ``country_code``: the writer resolves the market from the source
 rather than trusting a reader to remember, because a row that arrives without
@@ -94,7 +95,7 @@ PLATFORMS: dict[str, Platform] = {
     "as24_fr": Platform("as24_fr", "FR", "AutoScout24", "autoscout24.fr"),
     "as24_it": Platform("as24_it", "IT", "AutoScout24", "autoscout24.it"),
     "ka_de": Platform("ka_de", "DE", "Kleinanzeigen", "kleinanzeigen.de"),
-    "am_it": Platform("am_it", "IT", "automobile.it", "automobile.it"),
+    "pv_fr": Platform("pv_fr", "FR", "ParuVendu", "paruvendu.fr"),
     "autoscout24": Platform("autoscout24", "DE", "AutoScout24", "autoscout24.de",
                             legacy=True),
 }

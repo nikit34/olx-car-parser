@@ -11,16 +11,20 @@ that keep a mistake loud: an unknown code raises, an unknown source does not.
 from __future__ import annotations
 
 import dataclasses
+import re
+from pathlib import Path
 
 import pytest
 
 from src.countries import (
     COUNTRIES,
     EU_COUNTRIES,
+    PLATFORMS,
     Country,
     country,
     country_for_source,
     source_for,
+    sources_for,
     code_for_source,
 )
 
@@ -102,6 +106,35 @@ class TestLookups:
         assert code_for_source("hood_de") is None
         assert country_for_source("") is None
         assert country_for_source(None) is None
+
+
+class TestThePlatforms:
+
+    def test_the_sites_each_market_is_read_from(self):
+        assert {code: sources_for(code) for code in COUNTRIES} == {
+            "PT": ("olx", "standvirtual"),
+            "DE": ("as24_de", "ka_de", "autoscout24"),
+            "FR": ("as24_fr", "pv_fr"),
+            "IT": ("as24_it",)}
+        assert [s for s, p in PLATFORMS.items() if p.legacy] == ["autoscout24"]
+
+    def test_a_classified_stamps_its_rows_with_its_market(self):
+        assert [code_for_source(s) for s in ("ka_de", "pv_fr")] == ["DE", "FR"]
+
+    def test_a_reader_that_was_taken_out_writes_nothing(self):
+        assert code_for_source("am_it") is None
+
+    def test_the_site_credits_the_platforms_the_crawler_reads(self):
+        """The Worker keeps its own table, because it cannot import this one."""
+        js = (Path(__file__).resolve().parent.parent / "flipper-club" / "src" /
+              "i18n.js").read_text(encoding="utf-8")
+        table = js[js.index("const PLATFORMS = {"):]
+        table = table[:table.index("\n};")]
+        shown = set(re.findall(
+            r'^\s+(\w+): \{ country: "(\w+)", name: "([^"]+)", host: "([^"]+)"', table, re.M))
+        assert shown == {(source, p.code.lower(), p.name, p.host)
+                         for source, p in PLATFORMS.items()
+                         if p.code in EU_COUNTRIES and not p.legacy}
 
 
 def test_the_dataclass_carries_every_field_the_callers_read():

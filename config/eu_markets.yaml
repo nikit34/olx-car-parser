@@ -124,3 +124,13 @@ countries:
       - jaguar
       - lexus
       - subaru
+
+platforms:
+  ka_de:
+    budget: 400
+    cars_per_page: 7000
+    expire_after_days: 30
+  pv_fr:
+    budget: 400
+    cars_per_page: 1400
+    expire_after_days: 30

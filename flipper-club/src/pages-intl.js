@@ -6,7 +6,7 @@ import {
   depreciationFit, waveN,
 } from "./seo-pages.js";
 import {
-  t, href, labelL, fmtEurL, fmtKmL, fmtNumL, fmtDateL, monthTagL,
+  t, href, labelL, fmtEurL, fmtKmL, fmtNumL, fmtDateL, monthTagL, platformOf,
 } from "./i18n.js";
 
 const YEAR_WINDOW_MONTHS = 6;
@@ -423,7 +423,7 @@ export function renderIntlModelPage({ loc, host, models, rec, slug, builtAt, sta
       ${rec.yt ? `<p class="fc-p mono" style="font-size:12px;">${t(loc, "model.table_thin", { n: fmtNumL(loc, rec.yt) })}</p>` : ""}
       <p class="fc-p">${t(loc, "model.table_cta", { brand: escapeHtml(rec.b), model: escapeHtml(rec.m), range, avaliar: href(loc, "avaliar") })}</p>
       <h2 class="fc-h2">${t(loc, "model.bridge_h")}</h2>
-      <p class="fc-p">${t(loc, "model.bridge_p", v)}</p>
+      <p class="fc-p">${t(loc, "model.bridge_p", { ...v, source: loc.source.any })}</p>
       <div class="hero-actions"><a class="btn-dark" href="${href(loc, "avaliar")}">${t(loc, "model.bridge_btn")}</a></div>
       <p class="fc-p" style="margin-top:26px;">${t(loc, "model.trust", { n: fmtNumL(loc, rec.n), source: loc.source.name, method: href(loc, "metodologia"), avaliar: href(loc, "avaliar") })}</p>
       ${sibs}
@@ -789,13 +789,13 @@ function yearFaq(loc, rec, year, cell, newer, windowed) {
 }
 
 export function renderIntlAvaliar({ loc, host, models, builtAt, stats, rec = null,
-                                    carId = null, sourceUrl = null, query = "", spec = null }) {
+                                    listing = null, query = "", spec = null }) {
   const canonical = `https://${host}${href(loc, "avaliar")}`;
   const notFound = Boolean(query) && !rec;
   const form = `<form class="fc-form" method="get" action="${href(loc, "avaliar")}">
       <div class="fc-field" style="flex:1 1 320px;">
-        <label for="q">${escapeHtml(loc.source.name)}</label>
-        <input id="q" name="q" type="text" value="${escapeHtml(query)}" placeholder="${escapeHtml(t(loc, "av.placeholder", { source: loc.source.name }))}"
+        <label for="q">${escapeHtml(loc.source.any)}</label>
+        <input id="q" name="q" type="text" value="${escapeHtml(query)}" placeholder="${escapeHtml(t(loc, "av.placeholder", { source: loc.source.any }))}"
           style="font-family:var(--mono);font-size:14px;padding:10px 12px;border:1px solid #E0DDD6;border-radius:10px;background:#fff;color:#16181D;width:100%;">
       </div>
       <button type="submit" class="btn-dark" style="font-size:14px;padding:12px 20px;">${t(loc, "av.btn")}</button>
@@ -829,20 +829,20 @@ export function renderIntlAvaliar({ loc, host, models, builtAt, stats, rec = nul
       <button type="submit" class="btn-dark" style="font-size:14px;padding:12px 20px;">${t(loc, "av.spec_btn")}</button>
     </form>
     <p class="fc-p mono" style="font-size:12px;">${t(loc, "av.spec_note")}</p>`;
-  const verdict = rec ? verdictBlock(loc, rec, sourceUrl, carId) : "";
+  const verdict = rec ? verdictBlock(loc, rec, listing) : "";
   const specOut = (!rec && spec) ? specBlock(loc, spec) : "";
   const valuation = (rec || (spec && spec.rec)) ? analyticsEvent("valuation_result", {
     model: rec ? (rec.t || "")
                 : (`${spec.rec.b || ""} ${spec.rec.m || ""}`.trim() || spec.slug || ""),
     valuation_path: rec ? "listing" : "model",
-    has_listing: Boolean(carId),
+    has_listing: Boolean(listing),
     market: loc.code,
   }) : "";
   const body = crumbs([homeCrumb(loc), { name: t(loc, "av.crumb") }]) + `
     <section class="section fc-wrap" style="padding-top:16px;">
       ${eyebrow(t(loc, "av.eyebrow", { source: loc.source.name }))}
       <h1 class="fc-h1">${t(loc, "av.h1")}</h1>
-      <p class="fc-p">${t(loc, "av.lede", { source: loc.source.name })}</p>
+      <p class="fc-p">${t(loc, "av.lede", { source: loc.source.any })}</p>
       ${form}
       <p class="fc-p mono" style="font-size:12px;">${t(loc, "av.note")}</p>
       ${notFound ? `<div class="fc-out"><p class="fc-p" style="margin:0;">${t(loc, "av.notfound", { source: loc.source.name })}</p></div>` : ""}
@@ -860,7 +860,7 @@ export function renderIntlAvaliar({ loc, host, models, builtAt, stats, rec = nul
     </section>` + valuation;
   return layout({
     title: t(loc, "av.title"),
-    description: t(loc, "av.desc", { source: loc.source.name }),
+    description: t(loc, "av.desc", { source: loc.source.any }),
     body, zone: "all", nav: "avaliar", depositCount: null, index: true, host, locale: loc,
     canonical,
     jsonLd: graph([
@@ -872,12 +872,12 @@ export function renderIntlAvaliar({ loc, host, models, builtAt, stats, rec = nul
         "applicationCategory": "FinanceApplication",
         "operatingSystem": "Web",
         "inLanguage": loc.lang,
-        "description": t(loc, "av.app_desc", { source: loc.source.name }),
+        "description": t(loc, "av.app_desc", { source: loc.source.any }),
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
         "featureList": [t(loc, "av.feat1"), t(loc, "av.feat2"), t(loc, "av.feat3")],
       },
       faqLd([
-        [stripTags(t(loc, "av.faq1_q", { country: loc.countryName })), stripTags(t(loc, "av.faq1_a", { source: loc.source.name }))],
+        [stripTags(t(loc, "av.faq1_q", { country: loc.countryName })), stripTags(t(loc, "av.faq1_a", { source: loc.source.any }))],
         [stripTags(t(loc, "av.faq2_q")), stripTags(t(loc, "av.faq2_a"))],
         [stripTags(t(loc, "av.faq3_q")), stripTags(t(loc, "av.faq3_a", { source: loc.source.name }))],
       ]),
@@ -885,7 +885,7 @@ export function renderIntlAvaliar({ loc, host, models, builtAt, stats, rec = nul
   });
 }
 
-function verdictBlock(loc, rec, sourceUrl, carId, from = "avaliar") {
+function verdictBlock(loc, rec, listing, from = "avaliar") {
   const price = rec.p, fair = rec.fm, lo = rec.fl, hi = rec.fh;
   const above = hi != null && price > hi;
   const below = lo != null && price < lo;
@@ -905,7 +905,7 @@ function verdictBlock(loc, rec, sourceUrl, carId, from = "avaliar") {
     rec.fu ? escapeHtml(labelL(loc, rec.fu)) : null,
     rec.ct ? escapeHtml(rec.ct) : null,
   ].filter(Boolean).join(" · ");
-  const open = sourceUrl || (carId ? `${loc.source.url}/angebote/${encodeURIComponent(carId)}` : null);
+  const open = listing && listing.url;
   return `<div class="fc-out" style="margin-top:18px;">
     <div class="mono" style="font-size:12px;font-weight:700;color:#177A47;">${tag}</div>
     <h2 class="fc-h2" style="margin-top:8px;">${title}</h2>
@@ -917,7 +917,7 @@ function verdictBlock(loc, rec, sourceUrl, carId, from = "avaliar") {
     ${gauge(loc, { lo, hi, at: price, label: t(loc, "av.v_gauge") })}
     ${rec.sd != null ? `<p class="fc-p" style="margin-top:12px;">${t(loc, "av.v_sell", { days: fmtNumL(loc, rec.sd) })}</p>` : ""}
     <div class="hero-actions" style="margin-top:12px;">
-      ${open ? `<a class="btn-dark" href="${escapeHtml(open)}" target="_blank" rel="noopener nofollow"${analyticsClick("olx_open", { click_source: from, market: loc.code, site: loc.source.host })}>${t(loc, "av.v_open")}</a>` : ""}
+      ${open ? `<a class="btn-dark" href="${escapeHtml(open)}" target="_blank" rel="noopener nofollow"${analyticsClick("olx_open", { click_source: from, market: loc.code, site: platformOf(loc, listing.key).host })}>${t(loc, "av.v_open")}</a>` : ""}
       ${rec.ms ? `<a class="chip" href="${href(loc, "model", rec.ms)}">${t(loc, "av.v_model")}</a>` : ""}
       <a class="chip" href="${href(loc, "avaliar")}">${t(loc, "av.v_another")}</a>
       <a class="chip" href="${href(loc, "mercado")}">${t(loc, "av.v_market")}</a>
@@ -1007,8 +1007,9 @@ export function renderIntlFeed({ loc, host, deals, builtAt, models = null,
       ${chips}
       <p class="mono fc-prov">${t(loc, "feed.prov", { date: day(builtAt) || t(loc, "common.na"), source: loc.source.name })}</p>
     </section>`;
+  const named = t(loc, "feed.title", { country: loc.countryName, source: loc.source.name });
   return layout({
-    title: t(loc, "feed.title", { country: loc.countryName, source: loc.source.name }),
+    title: named.length <= 60 ? named : named.replace(/ \([^)]*\)$/, ""),
     description: t(loc, "feed.desc", { source: loc.source.name }),
     body, zone: "all", nav: "feed", depositCount: null,
     index: !label && list.length > 0, host, locale: loc,
@@ -1175,15 +1176,15 @@ export function renderIntlCar({ loc, host, deal, rec = null, builtAt = null }) {
     <section class="section fc-wrap" style="padding-bottom:70px;">
       <a class="chip" href="${href(loc, "mercado")}">${t(loc, "car.back")}</a>
       ${shots}
-      ${verdictBlock(loc, card, deal.url || null, null, "car")}
+      ${verdictBlock(loc, card, { key: deal.olx_id, url: deal.url || null }, "car")}
       ${sig.length ? `<h2 class="fc-h2">${t(loc, "car.signals_h")}</h2>${statBlock(sig)}` : ""}
       <p class="mono fc-prov">${t(loc, "feed.prov", {
-        date: day(builtAt) || t(loc, "common.na"), source: loc.source.name,
+        date: day(builtAt) || t(loc, "common.na"), source: platformOf(loc, deal.olx_id).name,
       })}</p>
     </section>`;
   return layout({
     title: t(loc, "av.v_title", { title: name }),
-    description: t(loc, "car.desc", { title: name, source: loc.source.name }),
+    description: t(loc, "car.desc", { title: name, source: platformOf(loc, deal.olx_id).name }),
     body, zone: "all", nav: "feed", depositCount: null, index: false, host, locale: loc,
     canonical: `https://${host}${carPath(loc, deal.olx_id)}`,
     jsonLd: graph([breadcrumbLd(host, [homeCrumb(loc),
@@ -1223,7 +1224,7 @@ function dealTile(loc, d) {
         ${days ? `<span>${escapeHtml(days)}</span>` : ""}
         <span class="seller">${escapeHtml(seller)}</span>
       </div>
-      ${d.url ? `<a class="btn-outline" href="${escapeHtml(d.url)}" target="_blank" rel="noopener nofollow"${analyticsClick("olx_open", { click_source: "feed", market: loc.code, site: loc.source.host })}
+      ${d.url ? `<a class="btn-outline" href="${escapeHtml(d.url)}" target="_blank" rel="noopener nofollow"${analyticsClick("olx_open", { click_source: "feed", market: loc.code, site: platformOf(loc, d.olx_id).host })}
         style="width:100%;margin-top:14px;font-size:14px;padding:11px;background:#FAFAF8;text-align:center;">${t(loc, "feed.open")}</a>` : ""}
     </div>
   </article>`;

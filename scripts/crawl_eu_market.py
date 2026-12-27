@@ -834,14 +834,21 @@ def harvest(client, cfg: MarketConfig, cells: list[Cell], state: CrawlState, cty
 
 
 def feed_deals(code: str, feed_dir: str | Path = DEFAULT_FEED_DIR) -> list[dict]:
-    """The deals of the country feed the last build published, or none."""
+    """The AutoScout24 deals of the country feed the last build published, or none.
+
+    The feed also carries cars of the country's other platforms. Searching for
+    one of those here can only end in "not found", so ``crawl_classifieds``
+    opens them on the site they came from.
+    """
     path = Path(feed_dir) / f"hot_deals_{code.lower()}_all.json"
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     deals = doc.get("deals") if isinstance(doc, dict) else None
-    return [d for d in deals if isinstance(d, dict)] if isinstance(deals, list) else []
+    own = f"{country(code).source}:"
+    return [d for d in deals if isinstance(d, dict) and str(d.get("olx_id")).startswith(own)
+            ] if isinstance(deals, list) else []
 
 
 def model_slugs(state: CrawlState, code: str) -> dict[tuple[str, str], tuple[str, str]]:

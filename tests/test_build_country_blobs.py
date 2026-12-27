@@ -136,6 +136,34 @@ class TestModelPages:
             assert rec["u"]
         assert "mq" not in doc
 
+    def test_the_blob_names_the_platforms_that_have_cars(self, tmp_path, monkeypatch, no_model):
+        frame = _country_frame()
+        frame.loc[frame.index[:40], "source"] = "ka_de"
+        frame.loc[frame.index[40:44], "source"] = "autoscout24"
+        gone = frame.assign(is_active=frame["source"] != "ka_de")
+        for listings, expected in ((frame, ["as24_de", "ka_de"]), (gone, ["as24_de"])):
+            monkeypatch.setattr(repository, "get_country_listings_df",
+                                lambda session, cc, listings=listings: listings.copy())
+            bcb.build_country("DE", None, tmp_path, min_models=3)
+            assert _read(tmp_path / "models_de.json")["src"] == expected
+
+    @pytest.mark.parametrize("source, adverts_counted", [("ka_de", 1), ("as24_de", 2)])
+    def test_a_car_on_two_platforms_counts_once(self, tmp_path, monkeypatch, no_model,
+                                                source, adverts_counted):
+        """A second advert on AutoScout24 itself counts as it always did: leaving
+        those out would retire live model pages."""
+        frame = _country_frame()
+        copies = frame[frame["model"] == "Citigo"].copy()
+        copies["duplicate_of"] = copies["olx_id"]
+        copies["olx_id"] = f"{source}:copy-" + copies["external_id"]
+        copies["source"] = source
+        both = pd.concat([frame, copies], ignore_index=True)
+        monkeypatch.setattr(repository, "get_country_listings_df", lambda session, cc: both)
+        manifest = bcb.build_country("DE", None, tmp_path, min_models=3)
+        doc = _read(tmp_path / "models_de.json")
+        assert doc["models"]["skoda-citigo"]["n"] == adverts_counted * len(YEARS) * PER_CELL
+        assert manifest["rows"]["duplicates"] == (len(copies) if adverts_counted == 1 else 0)
+
     def test_regions_roll_up_as_districts(self, tmp_path, country_frame, no_model):
         bcb.build_country("DE", None, tmp_path, min_models=3)
         doc = _read(tmp_path / "models_de.json")
@@ -208,6 +236,29 @@ class TestDealFeed:
             assert deal["district"] == REGION
             assert deal["days_on_market"] is not None
         assert {d["brand"] for d in deals} == {b for b, _m, _p in MODELS}
+
+    def test_a_copy_is_valued_but_never_offered_twice(self, tmp_path, monkeypatch,
+                                                      patched_gb_model):
+        """A pasted classified link still gets its answer, the feed shows one card."""
+        frame = _country_frame()
+        copies = frame.copy()
+        copies["duplicate_of"] = copies["olx_id"]
+        copies["olx_id"] = "ka_de:" + copies["external_id"]
+        copies["source"] = "ka_de"
+        copies["price_eur"] += 100
+        copies.loc[copies.index[1], "model"] = "Fabia"
+        both = pd.concat([frame, copies], ignore_index=True)
+        monkeypatch.setattr(repository, "get_country_listings_df", lambda session, cc: both)
+        monkeypatch.setattr(bcb, "_published_models", lambda out_dir, cc: None)
+        with patched_gb_model():
+            bcb.build_country("DE", None, tmp_path, min_models=3)
+        deals = _read(tmp_path / "hot_deals_de_all.json")["deals"]
+        assert deals and {d["olx_id"].split(":")[0] for d in deals} == {"as24_de"}
+        doc = _read(tmp_path / "valuations_de.json")
+        assert {key.split(":")[0] for key in doc["cars"]} == {"as24_de"}
+        assert doc["alias"]["ka_de:700001"] == [
+            "as24_de:700001", doc["cars"]["as24_de:700001"]["p"] + 100, 0]
+        assert "ka_de:700002" not in doc["alias"], "one of the two model names is wrong"
 
     def test_valuations_and_asking_only_pages_with_a_stub_model(
             self, tmp_path, country_frame, patched_gb_model):

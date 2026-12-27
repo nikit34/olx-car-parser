@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the per-country Worker blobs for the AutoScout24 markets (DE/FR/IT).
+"""Build the per-country Worker blobs for the foreign markets (DE/FR/IT).
 
 The Portuguese site is rendered from ``models.json`` (per-model price pages),
 ``valuations.json`` (paste-a-link valuation) and ``hot_deals_{zone}.json``
@@ -11,7 +11,8 @@ Portuguese frame, so the same analytics stack runs unchanged per country.
 
 Outputs, in ``--out`` (default ``data/intl``), ``cc`` lower-case:
 
-  models_{cc}.json          per-model asking quantiles + GBM band + regions
+  models_{cc}.json          per-model asking quantiles + GBM band + regions,
+                            and ``src``, the platforms the cars came from
   valuations_{cc}.json      per-listing fair value (only with a fresh model)
   hot_deals_{cc}_all.json   BUY/WATCH deals, zone "all" (only with a model)
   brands_models_{cc}.json   {brand: [model, ...]} for the filter dropdowns
@@ -313,6 +314,25 @@ def _row_photos(row) -> list[str]:
     return [str(image)] if isinstance(image, str) and image else []
 
 
+def _alias_copies(valuations: dict, listings: pd.DataFrame) -> None:
+    """Let a link to a classified's copy find the valuation of its original.
+
+    Only when both platforms name the same model: otherwise one of the two names
+    is wrong, and so is the price computed from it.
+    """
+    if "duplicate_of" not in listings.columns:
+        return
+    models = dict(zip(listings["olx_id"], listings["model"]))
+    active = listings[listings["is_active"].fillna(False).astype(bool)
+                      & listings["duplicate_of"].notna() & (listings["price_eur"] > 0)]
+    copies = {row.olx_id: [row.duplicate_of, int(row.price_eur), 0]
+              for row in active.itertuples()
+              if row.duplicate_of in valuations["cars"]
+              and models[row.duplicate_of] == row.model}
+    if copies:
+        valuations["alias"] = {**valuations.get("alias", {}), **copies}
+
+
 def _hot_deals(signals: pd.DataFrame, listings: pd.DataFrame, predictions: pd.DataFrame,
                sell_speed: pd.DataFrame, cc: str, bundle: dict | None = None) -> list[dict]:
     """BUY/WATCH deals in the Worker card shape, photo from the listing card.
@@ -401,6 +421,7 @@ def build_country(cc: str, session, out_dir: Path, *, min_models: int = DEFAULT_
     market's crawl demonstrably comes round faster than the horizon the number
     claims — until then the pages simply carry no such number.
     """
+    from src.countries import platforms_for
     from src.storage import repository
     from src.analytics.computed_columns import enrich_listings
     from src.analytics.liquidity import build_liquidity, page_records, sell_speed_frame
@@ -431,7 +452,13 @@ def build_country(cc: str, session, out_dir: Path, *, min_models: int = DEFAULT_
                    if "is_active" in listings.columns
                    else pd.Series(True, index=listings.index))
     rows["active"] = int(active_mask.sum())
-    turnover = compute_turnover_stats(listings)
+    cars = listings
+    if "duplicate_of" in listings.columns:
+        origin = listings["duplicate_of"].map(
+            lambda v: v.partition(":")[0] if isinstance(v, str) else None)
+        cars = listings[origin.isna() | (origin == listings["source"])]
+        rows["duplicates"] = int(len(listings) - len(cars))
+    turnover = compute_turnover_stats(cars)
     rows["turnover"] = int(len(turnover))
 
     bundle = _load_bundle(cc) if with_model else None
@@ -448,7 +475,7 @@ def build_country(cc: str, session, out_dir: Path, *, min_models: int = DEFAULT_
     rows["predictions"] = int(len(predictions))
 
     if with_liquidity:
-        liquidity = build_liquidity(listings)
+        liquidity = build_liquidity(cars)
         liq_pages = page_records(liquidity)
         sell_speed = sell_speed_frame(liquidity)
         _log(cc, f"liquidity: {len(liquidity.get('models', {}))} models "
@@ -459,11 +486,13 @@ def build_country(cc: str, session, out_dir: Path, *, min_models: int = DEFAULT_
         _log(cc, "liquidity withheld — the crawl revisits a listing far less often "
                  "than the horizon a days-to-sell figure would claim to measure")
 
-    doc = _model_pages(listings, sell_speed, liq_pages, bundle,
+    doc = _model_pages(cars, sell_speed, liq_pages, bundle,
                        _published_models(out_dir, cc), cc)
     if liquidity.get("market"):
         doc["lqm"] = liquidity["market"]
     doc["built_at"] = built_at
+    present = set(cars.loc[active_mask.loc[cars.index], "source"])
+    doc["src"] = [p.source for p in platforms_for(cc) if p.source in present and not p.legacy]
     mq = _model_quality((bundle or {}).get("metrics")) if bundle else None
     if mq:
         doc["mq"] = mq
@@ -480,7 +509,7 @@ def build_country(cc: str, session, out_dir: Path, *, min_models: int = DEFAULT_
             _log(cc, f"model pages: {n_models} models ({n_gbm} with GBM band, "
                      f"{len(doc.get('districts', {}))} regions)  ({size / 1e3:.0f} KB)")
 
-    brands = _brands_models(listings[active_mask])
+    brands = _brands_models(cars[active_mask.loc[cars.index]])
     size = _dump_json(out_dir / f"brands_models_{lc}.json", brands, cc)
     if size is not None:
         sizes[f"brands_models_{lc}.json"] = size
@@ -488,6 +517,7 @@ def build_country(cc: str, session, out_dir: Path, *, min_models: int = DEFAULT_
     rows["valuations"] = 0
     if signals_ok and not predictions.empty:
         valuations = build_valuations(listings, predictions, sell_speed)
+        _alias_copies(valuations, listings)
         rows["valuations"] = len(valuations.get("cars", {}))
         size = _dump_json(out_dir / f"valuations_{lc}.json", valuations, cc)
         if size is not None:
@@ -519,7 +549,7 @@ def build_country(cc: str, session, out_dir: Path, *, min_models: int = DEFAULT_
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--country", action="append", default=None,
-                    help="ISO code, repeatable (default: every AutoScout24 market)")
+                    help="ISO code, repeatable (default: every foreign market)")
     ap.add_argument("--db", default=None, help="Engine URL (default: OLX_DB_URL)")
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT_DIR,
                     help="Output directory (default: data/intl)")

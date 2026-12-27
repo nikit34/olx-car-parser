@@ -18,6 +18,7 @@ from src.storage.repository import (
     heal_mass_sweeps,
     compute_market_stats,
     deduplicate_cross_platform,
+    deduplicate_market,
     deduplicate_same_platform,
     deactivate_import_missing,
     expire_import_listings,
@@ -26,6 +27,7 @@ from src.storage.repository import (
     get_listings_df,
     get_relist_events_df,
     get_unmatched_df,
+    known_import_ids,
     record_relist_events,
     upsert_import_listings,
     _utcnow,
@@ -1120,6 +1122,110 @@ class TestImportListings:
         assert got["offer_type"] == "U"
         assert got["body_type"] == "Kleinwagen"
         assert got["image_url"].endswith("/720x540.webp")
+
+
+    def test_the_ids_a_reader_need_not_open_again(self, db_session):
+        rows = self._rows(2) + [dict(self._rows(1)[0], source="ka_de", external_id="de-9")]
+        upsert_import_listings(db_session, rows)
+        retire_import_listings(db_session, "autoscout24", ["de-1"])
+        assert known_import_ids(db_session, "autoscout24", ["de-0", "de-1", "de-9", "", None]) == {
+            "de-0", "de-1"}
+        assert known_import_ids(db_session, "ka_de", []) == set()
+
+
+class TestDeduplicateMarket:
+    """A foreign dealer's car on AutoScout24 and on a classified is one car."""
+
+    CAR = {"brand": "Volkswagen", "model": "Golf", "year": 2019, "mileage_km": 81_000,
+           "zip_code": "38518", "price_eur": 14_900}
+
+    def _store(self, session, external_id, source="as24_de", **over):
+        upsert_import_listings(session, [{
+            **self.CAR, "source": source, "external_id": external_id,
+            "url": f"https://example.org/{external_id}", **over}])
+
+    @staticmethod
+    def _marks(session):
+        session.expire_all()
+        return {row.olx_id: row.duplicate_of for row in session.query(Listing)
+                if row.duplicate_of}
+
+    def test_the_classified_copy_points_at_autoscout(self, db_session):
+        self._store(db_session, "a")
+        self._store(db_session, "1", "ka_de", mileage_km=81_300, price_eur=14_500)
+        assert deduplicate_market(db_session, "DE") == 1
+        assert self._marks(db_session) == {"ka_de:1": "as24_de:a"}
+        assert deduplicate_market(db_session, "DE") == 0
+
+    def test_a_car_autoscout_filed_under_another_model_is_still_the_same_car(self, db_session):
+        self._store(db_session, "a", model="Golf Plus")
+        self._store(db_session, "1", "ka_de")
+        assert deduplicate_market(db_session, "DE") == 1
+
+    @pytest.mark.parametrize("other", [
+        {"year": 2018}, {"zip_code": "10115"}, {"mileage_km": 82_000}, {"price_eur": 13_900},
+        {"brand": "Skoda"}, {"zip_code": None}, {"mileage_km": None}, {"price_eur": None},
+    ])
+    def test_a_different_car_stays_its_own(self, db_session, other):
+        self._store(db_session, "a")
+        self._store(db_session, "1", "ka_de", **other)
+        assert deduplicate_market(db_session, "DE") == 0
+        assert self._marks(db_session) == {}
+
+    def test_a_row_of_new_cars_needs_the_model_too(self, db_session):
+        self._store(db_session, "a", model="Polo", mileage_km=10)
+        self._store(db_session, "1", "ka_de", mileage_km=10)
+        assert deduplicate_market(db_session, "DE") == 0
+        self._store(db_session, "b", mileage_km=10)
+        assert deduplicate_market(db_session, "DE") == 1
+        assert self._marks(db_session) == {"ka_de:1": "as24_de:b"}
+
+    def test_the_latest_price_is_the_one_compared(self, db_session):
+        self._store(db_session, "a")
+        self._store(db_session, "1", "ka_de", price_eur=16_900)
+        assert deduplicate_market(db_session, "DE") == 0
+        self._store(db_session, "1", "ka_de", price_eur=14_900)
+        assert deduplicate_market(db_session, "DE") == 1
+
+    def test_a_copy_outlives_its_original(self, db_session):
+        """Taken off AutoScout24 and still on the classified: a car for sale."""
+        self._store(db_session, "a")
+        self._store(db_session, "1", "ka_de")
+        deduplicate_market(db_session, "DE")
+        retire_import_listings(db_session, "as24_de", ["a"])
+        assert deduplicate_market(db_session, "DE") == 0
+        assert self._marks(db_session) == {}
+        self._store(db_session, "a")
+        assert deduplicate_market(db_session, "DE") == 1
+
+    def test_linking_and_freeing_a_copy_are_not_sightings(self, db_session):
+        self._store(db_session, "a")
+        self._store(db_session, "1", "ka_de")
+        seen = _utcnow() - timedelta(days=20)
+        db_session.query(Listing).update({Listing.last_seen_at: seen}, synchronize_session="fetch")
+        db_session.commit()
+        for marks in ({"ka_de:1": "as24_de:a"}, {}):
+            deduplicate_market(db_session, "DE")
+            assert self._marks(db_session) == marks
+            assert (db_session.query(Listing.last_seen_at)
+                    .filter(Listing.olx_id == "ka_de:1").scalar()) == seen
+            retire_import_listings(db_session, "as24_de", ["a"])
+
+    def test_other_markets_are_not_touched(self, db_session):
+        self._store(db_session, "a", "as24_fr")
+        self._store(db_session, "1", "pv_fr")
+        self._store(db_session, "b", "as24_de")
+        self._store(db_session, "2", "ka_de")
+        assert deduplicate_market(db_session, "FR") == 1
+        assert self._marks(db_session) == {"pv_fr:1": "as24_fr:a"}
+
+    def test_the_weekly_benchmark_is_neither_a_copy_nor_an_original(self, db_session):
+        self._store(db_session, "a", "autoscout24")
+        self._store(db_session, "1", "ka_de")
+        assert deduplicate_market(db_session, "DE") == 0
+        self._store(db_session, "b", "as24_de")
+        assert deduplicate_market(db_session, "DE") == 1
+        assert self._marks(db_session) == {"ka_de:1": "as24_de:b"}
 
 
 def _relist_candidate(original, relist, **kw):

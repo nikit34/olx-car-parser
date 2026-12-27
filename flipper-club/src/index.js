@@ -66,7 +66,7 @@ import {
 import { GUIDES, GUIDES_UPDATED, GUIDES_HUB_UPDATED, guideBySlug, guideBlock, renderGuide, renderGuidesHub } from "./guides.js";
 import {
   setIntlLocales, intlLocales, liveLocales, localeForPath, href as ihref,
-  parseAs24Id, valuationKey, t as it, setSlugMarkets, fmtEurL as ifmtEur,
+  parseListing, setMarketSources, t as it, setSlugMarkets, fmtEurL as ifmtEur,
   registerIntlPageModule, intlPageModules, setNavLive,
 } from "./i18n.js";
 import {
@@ -576,15 +576,8 @@ async function handleAvaliar(request, env, url) {
     if (olxId) {
       valuationDoc = await getValuations(env);
       rec = valuationDoc?.cars[olxId] || null;
-      const twin = !rec && valuationDoc?.alias?.[olxId];
-      if (Array.isArray(twin) && valuationDoc.cars[twin[0]]) {
-        twinId = twin[0];
-        const base = valuationDoc.cars[twinId];
-        rec = { ...base, p: Number.isFinite(twin[1]) ? twin[1] : base.p };
-        if (twin[2]) rec.sv = 1; else delete rec.sv;
-        delete rec.ph;
-        delete rec.dom;
-      }
+      const twin = rec ? null : twinRecord(valuationDoc, olxId);
+      if (twin) ({ id: twinId, rec } = twin);
     }
   }
 
@@ -1670,20 +1663,28 @@ async function intlModel(env, url, loc, tail) {
   }));
 }
 
+function twinRecord(doc, id) {
+  const twin = doc?.alias?.[id];
+  const base = Array.isArray(twin) ? doc.cars?.[twin[0]] : null;
+  if (!base) return null;
+  const rec = { ...base, p: Number.isFinite(twin[1]) ? twin[1] : base.p };
+  if (twin[2]) rec.sv = 1; else delete rec.sv;
+  delete rec.ph;
+  delete rec.dom;
+  return { id: twin[0], rec };
+}
+
 async function intlAvaliar(request, env, url, loc) {
   const query = (url.searchParams.get("q") || "").toString().trim();
   const modelo = (url.searchParams.get("modelo") || "").toString().trim().toLowerCase();
   const anoRaw = parseInt(url.searchParams.get("ano") || "", 10);
   const ano = Number.isFinite(anoRaw) ? anoRaw : null;
 
-  let rec = null, carId = null, sourceUrl = null;
-  if (query) {
-    carId = parseAs24Id(query);
-    if (/^https?:\/\//i.test(query)) sourceUrl = query;
-    if (carId) {
-      const doc = await getValuations(env, loc.country);
-      rec = (doc && doc.cars) ? (doc.cars[valuationKey(loc, carId)] || null) : null;
-    }
+  const listing = parseListing(loc, query);
+  let rec = null;
+  if (listing) {
+    const doc = await getValuations(env, loc.country);
+    rec = doc?.cars?.[listing.key] || twinRecord(doc, listing.key)?.rec || null;
   }
   const c = await intlCorpus(env, loc);
   const models = c ? c.models : null;
@@ -1698,12 +1699,12 @@ async function intlAvaliar(request, env, url, loc) {
       src: (url.searchParams.get("utm_source") || "").trim(),
       path: url.pathname,
       why,
-      detail: rec ? `listing:${carId || ""}` : `model:${spec.slug}${spec.year ? "/" + spec.year : ""}`,
+      detail: rec ? `listing:${listing.key}` : `model:${spec.slug}${spec.year ? "/" + spec.year : ""}`,
     });
   }
   return html(renderIntlAvaliar({
     loc, host: url.host, models, builtAt: c && c.builtAt, stats: c && c.stats,
-    rec, carId, sourceUrl, query, spec,
+    rec, listing, query, spec,
   }), 200);
 }
 
@@ -2363,7 +2364,7 @@ async function intlLlmsTxt(env, url, loc) {
     `## ${it(loc, "llms.other_h")}`,
     "",
     ...others.map(l =>
-      `- [${l.countryName} — ${l.source.name}](${base}${ihref(l, "hub")}) (${l.lang})`),
+      `- [${l.countryName} — ${l.source.main}](${base}${ihref(l, "hub")}) (${l.lang})`),
     `- [Portugal — OLX](${base}${PT_PREFIX}/precos) (pt-PT)`,
     `- [${it(loc, "llms.other_full")}](${base}/llms.txt)`,
     "",
@@ -2387,7 +2388,7 @@ function llmsLocaleSection(base) {
     "O mesmo produto, com dados do mercado local e em língua local:",
     "",
     ...live.map(l =>
-      `- [${l.countryName} — ${l.source.name}](${base}${ihref(l, "hub")}): ${it(l, "hub.h1", { country: l.countryName })} (${l.lang})`),
+      `- [${l.countryName} — ${l.source.main}](${base}${ihref(l, "hub")}): ${it(l, "hub.h1", { country: l.countryName })} (${l.lang})`),
     `- Cada mercado tem o seu sitemap em \`${base}/{cc}/sitemap.xml\`.`,
   ];
 }
@@ -2837,6 +2838,7 @@ async function getModels(env, country = null) {
       return null;
     }
     const data = await parsedBlob(url, r);
+    if (cc && data) setMarketSources(cc, data.src);
     return data && data.models ? data : null;
   } catch (err) {
     console.warn("models fetch error", err && err.message);
