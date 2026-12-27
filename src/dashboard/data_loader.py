@@ -424,6 +424,7 @@ def _normalized_text_list(value) -> list[str]:
 # still imported here for the fallback path: CLI runs off the DB and older
 # witnesses carry the prose but not the column.
 from src.analytics.text_signals import hard_block_phrase  # noqa: E402
+from src.analytics.ad_mismatch import text_mismatch  # noqa: E402
 from src.analytics.price_terms import incomplete_price_phrase  # noqa: E402
 
 
@@ -1158,6 +1159,11 @@ def compute_signals(
         if incomplete_price_phrase(listing.get("title"), listing.get("description"), price,
                                    listing.get("first_price_eur")):
             _dropped["advertised price is not the full price"] += 1
+            continue
+
+        if text_mismatch(listing.get("title"), listing.get("description"), brand, model,
+                         year, mileage):
+            _dropped["advert text describes another car, mileage or year"] += 1
             continue
 
         # 1. Undervaluation: gradient boosting predicted price (now includes LLM features).
