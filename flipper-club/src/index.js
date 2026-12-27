@@ -629,7 +629,7 @@ function valuationComparables(doc, slug, year, subject = null, excludedIds = [])
   for (const id in doc.cars) {
     const car = doc.cars[id];
     if (car.ms !== slug || !Number.isInteger(car.y) || (year != null && car.y !== year)) continue;
-    if (excludedIds.includes(id) || car.hb || car.mf || car.pc || !car.t || !Number.isFinite(car.p) || car.p <= 0) continue;
+    if (excludedIds.includes(id) || car.hb || car.mf || car.pc || car.xc || !car.t || !Number.isFinite(car.p) || car.p <= 0) continue;
     if (unavailable.test(car.t)) continue;
     matches.push({ id, car });
   }
@@ -676,7 +676,7 @@ function yearCarsFrom(doc, slug, year, skipIds) {
     if (!Number.isFinite(Number(r.p)) || !Number.isFinite(Number(r.fm))) continue;
     out.push({ id, url: listingUrl(id, r), ...r, gap: Number(r.fm) - Number(r.p) });
   }
-  const rank = r => (r.hb ? 2 : r.pc ? 1 : 0);
+  const rank = r => (r.hb ? 2 : r.pc || r.xc ? 1 : 0);
   out.sort((a, b) => rank(a) - rank(b) || b.gap - a.gap);
   return out;
 }

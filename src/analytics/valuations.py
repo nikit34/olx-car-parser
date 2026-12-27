@@ -22,6 +22,7 @@ import unicodedata
 
 import pandas as pd
 
+from src.analytics.ad_mismatch import text_mismatch
 from src.analytics.price_terms import incomplete_price
 
 _PRICE_TRACK_MAX = 6
@@ -280,6 +281,11 @@ def build_valuations(listings: pd.DataFrame, predictions: pd.DataFrame,
         if incomplete:
             rec["pc"] = incomplete[0]
             rec["pq"] = incomplete[1][:40]
+        mismatch = text_mismatch(getattr(r, "title", None), getattr(r, "description", None),
+                                 brand, model, rec["y"], rec["km"], getattr(r, "country", None))
+        if mismatch:
+            rec["xc"] = mismatch[0]
+            rec["xq"] = mismatch[1][:40]
         if (_s(getattr(r, "source", None)) or "olx").lower() == "standvirtual":
             rec["sv"] = 1
         # Drop None values to keep the blob small.
@@ -330,7 +336,8 @@ def year_car_shard(slug: str, shards: int = YEAR_CAR_SHARDS) -> int:
     return h % shards
 
 
-YEAR_CAR_FIELDS = ("t", "y", "ms", "p", "fl", "fm", "fh", "km", "fu", "ct", "dom", "hb", "mf", "pc", "pq", "sv")
+YEAR_CAR_FIELDS = ("t", "y", "ms", "p", "fl", "fm", "fh", "km", "fu", "ct", "dom", "hb", "mf", "pc", "pq",
+                   "xc", "xq", "sv")
 
 
 def year_car_shards(valuations: dict, shards: int = YEAR_CAR_SHARDS) -> list[dict]:

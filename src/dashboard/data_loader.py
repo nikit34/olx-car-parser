@@ -1162,7 +1162,7 @@ def compute_signals(
             continue
 
         if text_mismatch(listing.get("title"), listing.get("description"), brand, model,
-                         year, mileage):
+                         year, mileage, listing.get("country")):
             _dropped["advert text describes another car, mileage or year"] += 1
             continue
 

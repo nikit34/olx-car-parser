@@ -12,6 +12,7 @@ _MILEAGE_MIN_KM = 1_000
 _MILEAGE_MAX_KM = 1_000_000
 _MILEAGE_MAX_PER_YEAR = 60_000
 _YEAR_GAP = 2
+_COUNTRY = "PT"
 
 _KM_AMOUNT = r"(?<![\d.,/])(\d{1,3}(?:[ .,']\d{3})+|\d{4,7}|\d{1,3} ?(?:mil|k)\b)"
 _KM_UNIT = r"(?:kms?|[qk]uilometros)\b"
@@ -58,10 +59,13 @@ _YEAR = re.compile(
 )
 
 
+def _shown(value) -> str:
+    text = unicodedata.normalize("NFC", _clean(value)).replace("’", "'")
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _plain(value) -> str:
-    text = unicodedata.normalize("NFD", _clean(value).lower())
-    text = "".join(c for c in text if unicodedata.category(c) != "Mn")
-    return re.sub(r"\s+", " ", text.replace("’", "'")).strip()
+    return "".join(unicodedata.normalize("NFD", c)[0].lower()[0] for c in _shown(value))
 
 
 def _number(value) -> float | None:
@@ -77,7 +81,7 @@ def _km(amount: str) -> int:
     return digits * 1000 if re.search(r"mil|k", amount) else digits
 
 
-def _other_mileage(text: str, mileage: float, year: float | None) -> str | None:
+def _other_mileage(text: str, mileage: float, year: float | None) -> re.Match | None:
     years = date.today().year - year + 1 if year else _MILEAGE_MAX_KM
     believable = min(_MILEAGE_MAX_KM, _MILEAGE_MAX_PER_YEAR * max(years, 1))
     higher = None
@@ -89,7 +93,7 @@ def _other_mileage(text: str, mileage: float, year: float | None) -> str | None:
             return None
         if (higher is None and km >= mileage * _MILEAGE_RATIO
                 and not _NOT_ODOMETER.search(text[max(0, m.start() - 45):m.start()])):
-            higher = m.group(0)
+            higher = m
     return higher
 
 
@@ -101,30 +105,30 @@ def _names(text: str, brand: str, model: str) -> bool:
     )
 
 
-def _other_brand(description: str, brand: str, model: str) -> str | None:
+def _other_brand(description: str, brand: str, model: str) -> re.Match | None:
     m = _OPENING_BRAND.match(description)
     if not m or not brand or _BRAND_BY_NAME[m.group(1)] == brand:
         return None
-    return None if _names(description, brand, model) else m.group(1)
+    return None if _names(description, brand, model) else m
 
 
-def _older_year(text: str, year: float) -> str | None:
-    stated = [(int(m.group(1)), m.group(0)) for m in _YEAR.finditer(text)]
-    if not stated:
+def _older_year(text: str, year: float) -> re.Match | None:
+    latest = max(_YEAR.finditer(text), key=lambda m: int(m.group(1)), default=None)
+    return latest if latest and year - int(latest.group(1)) >= _YEAR_GAP else None
+
+
+def text_mismatch(title, description, brand, model, year, mileage_km,
+                  country=None) -> tuple[str, str] | None:
+    if isinstance(country, str) and country.upper() != _COUNTRY:
         return None
-    latest, phrase = max(stated)
-    return phrase if year - latest >= _YEAR_GAP else None
-
-
-def text_mismatch(title, description, brand, model, year, mileage_km) -> tuple[str, str] | None:
-    body = _plain(description)
-    text = f"{_plain(title)} . {body}"
-    found = _other_brand(body, _plain(brand), _plain(model))
+    shown = f"{_shown(title)} . {_shown(description)}"
+    text = f"{_plain(title)} . {_plain(description)}"
+    found = _other_brand(_plain(description), _plain(brand), _plain(model))
     if found:
-        return "car", found
+        return "car", _shown(description)[slice(*found.span(1))]
     km, made = _number(mileage_km), _number(year)
     found = _other_mileage(text, km, made) if km else None
     if found:
-        return "mileage", found
+        return "mileage", shown[slice(*found.span())]
     found = _older_year(text, made) if made else None
-    return ("year", found) if found else None
+    return ("year", shown[slice(*found.span())]) if found else None

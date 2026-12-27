@@ -854,6 +854,19 @@ export function priceGap(rec) {
   };
 }
 
+const TEXT_MISMATCHES = {
+  mileage: { tag: "KM DIFERENTES NO TEXTO", short: "o texto indica mais km", lbl: "outros km no texto",
+             text: rec => `Na ficha do anúncio estão ${fmtKm(rec.km)}, e foi com esses que calculámos o intervalo justo. Se o texto estiver certo, o carro vale menos. Confirma os quilómetros com o vendedor.` },
+  year: { tag: "ANO DIFERENTE NO TEXTO", short: "o texto indica um ano anterior", lbl: "outro ano no texto",
+          text: rec => `Na ficha do anúncio está o ano ${rec.y}, e foi com esse que calculámos o intervalo justo. Se o texto estiver certo, o carro é mais antigo e vale menos. Confirma o ano no documento do carro.` },
+  car: { tag: "OUTRO CARRO NO TEXTO", short: "o intervalo justo não se aplica", lbl: "outro carro no texto",
+         text: () => "O texto descreve um carro diferente do que está na ficha do anúncio, por isso o intervalo justo acima não se aplica. Confirma com o vendedor que carro está à venda." },
+};
+
+export function textMismatch(rec) {
+  return (rec && Object.hasOwn(TEXT_MISMATCHES, rec.xc || "") && TEXT_MISMATCHES[rec.xc]) || null;
+}
+
 function netIsvNote(p, base) {
   if (!p.importPending) return "";
   const a = GRADE_COLORS.amber, red = GRADE_COLORS.red;
@@ -1935,6 +1948,11 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, comp
       tag = `⚠️ ${gap.tag || "PREÇO INCOMPLETO"}`; vc = amber;
       line = gap.short;
     }
+    const odd = textMismatch(rec);
+    if (odd && (vc !== rd || rec.xc === "car")) {
+      tag = `⚠️ ${odd.tag}`; vc = amber;
+      line = odd.short;
+    }
     const isvR = ISV_RANGE[isvTier(price)] || "";
     const importBanner = !rec.imp ? "" : (rec.ip ? `
         <div class="exclusive" style="background:${amber.bg};border:1px solid ${amber.br};align-items:flex-start;margin-top:16px;">
@@ -2003,6 +2021,11 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, comp
           <span style="font-size:15px;">⚠️</span>
           <span class="x" style="color:#6B4E12;"><b style="color:${amber.fg};">${quote(rec.pq) ? `O próprio anúncio diz ${quote(rec.pq)}.` : "O preço pedido não é o total."}</b> ${gap.text(price)}</span>
         </div>`;
+    const oddBlock = !odd ? "" : `
+        <div class="exclusive" style="background:${amber.bg};border:1px solid ${amber.br};align-items:flex-start;margin-top:16px;">
+          <span style="font-size:15px;">⚠️</span>
+          <span class="x" style="color:#6B4E12;"><b style="color:${amber.fg};">${quote(rec.xq) ? `O próprio anúncio diz ${quote(rec.xq)}.` : "O texto do anúncio não bate certo com a ficha."}</b> ${odd.text(rec)}</span>
+        </div>`;
     const faultBlock = rec.hb
       ? `<div class="exclusive" style="background:${rd.bg};border:1px solid ${rd.br};align-items:flex-start;margin-top:16px;">
            <span style="font-size:15px;">🛑</span>
@@ -2040,6 +2063,7 @@ export function renderAvaliar({ rec, olxId, sourceUrl, query, models, spec, comp
           <div class="gauge-head"><span>${fmtEur(fl)}</span><span>intervalo justo de mercado</span><span>${fmtEur(fh)}</span></div>
           <div class="gauge-track"><div class="gauge-pin" style="left:${gaugePos}%;"></div></div>
         </div>
+        ${oddBlock}
         ${gapBlock}
         ${importBanner}
         ${comparableBlock}

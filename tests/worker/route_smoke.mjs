@@ -1826,6 +1826,8 @@ await check("a year page lists the cars of that year with a verdict and a workin
              p: 900, fl: 7000, fm: 8000, fh: 9000, ms: slug, hb: "avaria de motor" },
     JLjLg: { t: "Audi A3 com credito", y: year, km: 120000, fu: "Diesel", ct: "Lisboa", dom: 5,
              p: 3000, fl: 7000, fm: 8000, fh: 9000, ms: slug, pc: "loan", pq: "+ crédito associado" },
+    JFn0I: { t: "Audi A3 outros km", y: year, km: 36513, fu: "Diesel", ct: "Lisboa", dom: 5,
+             p: 3000, fl: 7000, fm: 8100, fh: 9000, ms: slug, xc: "mileage", xq: "365 130 km" },
   };
   valuationsDoc = { v: 2, cars };
   try {
@@ -1847,7 +1849,7 @@ await check("a year page lists the cars of that year with a verdict and a workin
     assert(page.indexOf("Audi A3 1.6 TDI") < page.indexOf("Audi A3 Attraction"),
       "the list is not ordered by the gap to fair value");
     assert(/rel="noopener nofollow"/.test(page), "outbound listing links are not nofollowed");
-    assert(page.includes("5 Audi A3 DE"), "the heading does not count the cars we actually have");
+    assert(page.includes("6 Audi A3 DE"), "the heading does not count the cars we actually have");
     assert(page.indexOf("Audi A3 avaria de motor") > page.indexOf("Audi A3 Attraction"),
       "a car that declares a breakdown is not pushed to the end");
     assert(page.includes("avaria declarada") && page.includes("justo não se aplica"),
@@ -1860,6 +1862,10 @@ await check("a year page lists the cars of that year with a verdict and a workin
       "a car with an incomplete price is still ranked as the best find");
     assert(page.includes("sem o crédito") && page.includes("«+ crédito associado»"),
       "the year page does not say what the price leaves out");
+    assert(page.indexOf("Audi A3 outros km") > page.indexOf("Audi A3 Attraction"),
+      "a car whose text contradicts its mileage is still ranked as the best find");
+    assert(page.includes("outros km no texto") && page.includes("no texto, o anúncio diz «365 130 km»"),
+      "the year page does not show the contradiction");
   } finally { valuationsDoc = {}; }
 });
 
@@ -1941,6 +1947,7 @@ await check("valuation shows up to three live comparables for the same model and
     WrongYear: { ...car, t: "Clio wrong year", y: year + 1 },
     WrongModel: { ...car, t: "Not a Clio", ms: "audi-a3" },
     Broken: { ...car, t: "Broken Clio", hb: "avaria" },
+    OtherKm: { ...car, t: "Clio other mileage", km: 100000, dom: 0, xc: "mileage", xq: "365 130 km" },
     PlusVat: { ...car, t: "Clio plus VAT", km: 100000, dom: 0, pc: "vat", pq: "acresce iva" },
     Reserved: { ...car, t: "[RESERVADO] Clio", dom: 0 },
   }, alias: { TwinId: ["Subject", 8800, 1] } };

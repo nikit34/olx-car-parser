@@ -1311,6 +1311,35 @@ check("a price that leaves something out is not called a bargain", () => {
   assert(bare.includes("O preço pedido não é o total"), "a condition without a quote renders nothing");
 });
 
+check("an ad whose text contradicts its own fields is not called a bargain", () => {
+  const base = { t: "Audi A3", y: 2013, km: 36513, p: 7480, fl: 12617, fm: 15076, fh: 15993 };
+  const call = rec => renderAvaliar({ rec, olxId: "JqGTZ", sourceUrl: null, query: "", models,
+                                      spec: null, depositCount: 0, host: HOST, builtAt });
+  assert(call(base).includes("ABAIXO DO MERCADO"), "a consistent ad lost its verdict");
+  const says = { mileage: ["KM DIFERENTES NO TEXTO", /36\D?513/, "Confirma os quilómetros"],
+                 year: ["ANO DIFERENTE NO TEXTO", /está o ano 2013/, "Confirma o ano"],
+                 car: ["OUTRO CARRO NO TEXTO", /não se aplica/, "que carro está à venda"] };
+  for (const [xc, [tag, fact, ask]] of Object.entries(says)) {
+    const out = call({ ...base, xc, xq: "365 130 km <b>" });
+    assert(out.includes(tag), `${xc}: the verdict does not name the contradiction`);
+    assert(!out.includes("ABAIXO DO MERCADO") && !/poupas €|poupas \d/.test(out), `${xc}: still sold as a saving`);
+    assert(fact.test(out) && out.includes(ask), `${xc}: the page does not say what to check`);
+    assert(out.includes("«365 130 km &lt;b&gt;»"), `${xc}: the seller's words are not quoted safely`);
+    assert(!/undefined|NaN/.test(out), `${xc}: a placeholder leaked`);
+  }
+  const dear = call({ ...base, p: 17000, xc: "mileage", xq: "365 130 km" });
+  assert(dear.includes("ACIMA DO MERCADO") && dear.includes("Confirma os quilómetros"),
+    "a car already above the market lost its verdict or its warning");
+  assert(!call({ ...base, p: 17000, xc: "car", xq: "Volkswagen" }).includes("ACIMA DO MERCADO"),
+    "another car's price range was used for a verdict");
+  const both = call({ ...base, xc: "mileage", xq: "365 130 km", pc: "vat", pq: "acresce iva" });
+  assert(both.includes("KM DIFERENTES NO TEXTO") && both.includes("soma-se o IVA"),
+    "one warning hid the other");
+  assert(call({ ...base, xc: "mileage" }).includes("não bate certo com a ficha"), "no quote renders nothing");
+  for (const xc of ["other", "constructor"])
+    assert(call({ ...base, xc }).includes("ABAIXO DO MERCADO"), `${xc}: an unknown kind broke the page`);
+});
+
 check("every valued listing offers a way back to the original ad", () => {
   const base = { t: "VW Golf 1.6 TDI", y: 2015, p: 9000, fl: 9500, fm: 11000, fh: 12500 };
   const call = (rec, olxId, sourceUrl = null) => renderAvaliar({

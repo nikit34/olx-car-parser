@@ -112,6 +112,22 @@ def test_year_that_does_not_contradict(year, text):
     assert _kind(text, year=year, km=100000) is None
 
 
+def test_the_quote_keeps_the_seller_spelling():
+    found = text_mismatch("Audi A3", "Potência: 150 cv\nQuilómetros:  365.130 km", "Audi", "A3", 2013, 36513)
+    assert found == ("mileage", "Quilómetros: 365.130")
+    decomposed = "Quilo\u0301metros: 365.130 km"
+    assert text_mismatch("Audi A3", decomposed, "Audi", "A3", 2013, 36513) == found
+
+
+@pytest.mark.parametrize("country, kind", [
+    (None, "mileage"), (float("nan"), "mileage"), ("PT", "mileage"), ("DE", None), ("fr", None),
+])
+def test_only_portuguese_ads_are_read(country, kind):
+    found = text_mismatch("Audi A3", "Zahnriemen bei 365.130 km gewechselt", "Audi", "A3",
+                          2013, 36513, country)
+    assert (found[0] if found else None) == kind
+
+
 def _golf(olx_id, price, description="", year=2015, mileage=150000):
     return {"olx_id": olx_id, "url": "", "title": "Golf 1.6 TDI", "description": description,
             "brand": "Volkswagen", "model": "Golf", "year": year, "price_eur": price,

@@ -145,6 +145,37 @@ class TestIncompletePrice:
         assert rec["pq"] == "valor + iva"
 
 
+class TestTextContradictsTheFields:
+    def _car(self, **over):
+        return build_valuations(_listings(**over), _predictions())["cars"]["AAA"]
+
+    @pytest.mark.parametrize("description,fields,kind,quote", [
+        ("Quilometragem: 365 130 km", {"mileage_km": 36513}, "mileage", "Quilometragem: 365 130"),
+        ("Matrícula: 09/2009", {"year": 2015}, "year", "Matrícula: 09/2009"),
+        ("Peugeot 308 em bom estado", {}, "car", "Peugeot"),
+    ])
+    def test_the_seller_words_travel_as_written(self, description, fields, kind, quote):
+        car = self._car(description=description, **fields)
+        assert car["xc"] == kind
+        assert car["xq"] == quote
+
+    @pytest.mark.parametrize("description", ["", None, float("nan"), "Bom estado"])
+    def test_an_honest_ad_carries_no_mark(self, description):
+        car = self._car(description=description)
+        assert "xc" not in car
+        assert "xq" not in car
+
+    def test_foreign_ads_are_left_alone(self):
+        text = "Zahnriemen bei 365.130 km gewechselt"
+        assert self._car(description=text, mileage_km=36513, country="PT")["xc"] == "mileage"
+        assert "xc" not in self._car(description=text, mileage_km=36513, country="DE")
+
+    def test_the_year_shards_keep_the_mark(self):
+        blob = build_valuations(_listings(description="Peugeot 308"), _predictions())
+        rec = next(s["cars"]["AAA"] for s in year_car_shards(blob) if s["cars"])
+        assert (rec["xc"], rec["xq"]) == ("car", "Peugeot")
+
+
 class TestAHoleInTheTextColumns:
     """A foreign corpus has descriptions on some rows and not others.
 
