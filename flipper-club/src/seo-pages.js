@@ -2614,7 +2614,9 @@ ${importEffectBlock(imf)}
 
       <h2 class="fc-h2" id="importar">7. Importar da Alemanha</h2>
       <p class="fc-p">A conta das páginas de <a href="/pt/importar">importação</a> tem três parcelas e todas são medidas, não estimadas por regra de três: o <b>preço pedido na Alemanha</b> vem de anúncios do AutoScout24 lidos pelo nosso próprio recolhedor, ano a ano; o <b>ISV</b> é calculado anúncio a anúncio a partir do CO2, da cilindrada e do ano de cada carro alemão (nunca a partir de um carro-tipo, porque as tabelas são progressivas e a média não passa por elas); a <b>legalização</b> é uma lista de rubricas com valores de 2026, publicada como intervalo porque transporte e certificado de conformidade variam.</p>
-      <p class="fc-p">Emparelhamos sempre o <b>mesmo ano de matrícula</b> dos dois lados, e cada linha traz as duas amostras e as duas quilometragens medianas. Sem isso a comparação mediria sobretudo o facto de a oferta alemã ser mais nova e menos rodada do que a portuguesa. Um modelo só tem página com pelo menos dois anos comparáveis, dez anúncios alemães por ano, cinco portugueses e seis carros alemães com CO2 utilizável — o CO2 é campo livre lá, e um valor impossível é descartado em vez de virar imposto.</p>
+      <p class="fc-p">Emparelhamos sempre o <b>mesmo ano de matrícula</b> dos dois lados, e cada linha traz as duas amostras e as duas quilometragens medianas. Sem isso a comparação mediria sobretudo o facto de a oferta alemã ser mais nova e menos rodada do que a portuguesa.</p>
+      <p class="fc-p">Dentro do ano, cada carro alemão só é comparado com carros portugueses do <b>mesmo tipo de motor</b> (combustão, híbrido ou elétrico) e com uma <b>diferença de potência até 15%</b>, e as potências entram dos dois lados na mesma proporção. Os carros sem par do outro lado ficam de fora, incluindo todos os híbridos plug-in: os anúncios alemães não os distinguem dos outros híbridos, e o ISV deles segue outra regra. Um carro anunciado no OLX e no Standvirtual conta uma só vez. Até 28 de dezembro de 2026 emparelhávamos só o ano e contávamos esses carros duas vezes. No Golf, por exemplo, os anúncios portugueses dos anos mais recentes são na maioria das versões mais fortes, e a poupança que publicávamos era em grande parte diferença de potência.</p>
+      <p class="fc-p">Um modelo só tem página com pelo menos dois anos comparáveis e, contando só os carros com par, dez anúncios alemães por ano, cinco portugueses e seis carros alemães com CO2 utilizável. Quando uns anúncios portugueses pesam mais do que outros, o conjunto tem de valer pelo menos cinco de peso igual. O CO2 é campo livre nos anúncios alemães, e um valor impossível é descartado em vez de virar imposto.</p>
 
       <h2 class="fc-h2">8. Desvalorização</h2>
       <p class="fc-p">Ajustamos uma reta ao <b>logaritmo</b> da mediana de preço contra o ano de fabrico, e reportamos a taxa anual daí resultante. Logaritmo porque a desvalorização é uma percentagem do que resta: em euros perde-se muito mais no primeiro ano do que no nono, e uma reta sobre euros misturaria as duas coisas. Como é um corte transversal de anos diferentes hoje (e não o mesmo carro seguido ao longo do tempo), a leitura correta é "quanto custa a mais um ano mais recente", não "quanto vou perder no próximo ano".</p>
@@ -3489,21 +3491,28 @@ function importProvenance({ n, seen, builtAt, measure }) {
   const german = !to ? "n/d" : from === to ? to : `de ${from} a ${to}`;
   return provenance({
     n, builtAt: to, measure, unit: "anúncios alemães", measureId: "import-landed-cost",
-    source: "AutoScout24 (Alemanha) e OLX (Portugal)",
+    source: "AutoScout24 (Alemanha), OLX e Standvirtual (Portugal)",
     collected: `Recolhido: Alemanha ${german}, Portugal até ${(builtAt || "").slice(0, 10) || "n/d"}`,
   });
 }
 
-export function importJson(rec, slug, costs, { host, builtAt } = {}) {
+const importPowerPct = tol => (tol > 0 ? Math.round(tol * 100) : null);
+
+export function importJson(rec, slug, costs, { host, builtAt, powerTol } = {}) {
+  const pct = importPowerPct(powerTol);
   return {
     slug, brand: rec.b, model: rec.m,
     url: `https://${host}/pt/importar/${slug}`,
     question: "does importing this model from Germany land under the Portuguese asking price",
     sample_de: rec.nde, sample_pt: rec.npt,
+    matched_on: pct
+      ? `registration year, engine power within ${pct}% and kind of drive (combustion, hybrid, electric), with the Portuguese sample weighted to the German mix of power; plug-in hybrids are left out and a car advertised on both Portuguese sites counts once`
+      : undefined,
     fixed_costs_eur: costs ? { low: costs.lo, high: costs.hi, items: costs.items } : null,
     years: (rec.yr || []).map(c => ({
       year: c.y,
       de_listings: c.nde, pt_listings: c.npt,
+      de_power_median_hp: c.hp,
       de_asking_p25: c.dl, de_asking_median: c.dm, de_asking_p75: c.dh,
       isv_median_eur: c.isv, isv_sample: c.isvn,
       landed_low_eur: c.ll, landed_high_eur: c.lh,
@@ -3518,12 +3527,14 @@ export function importJson(rec, slug, costs, { host, builtAt } = {}) {
 }
 
 export function renderImportPage({ guides = "", rec, slug, costs, stats, hasModelPage = true,
-                                  host, depositCount, builtAt, historyUrl = null }) {
+                                  host, depositCount, builtAt, historyUrl = null, powerTol = null }) {
   const B = escapeHtml(rec.b), M = escapeHtml(rec.m);
   const canonical = `https://${host}/pt/importar/${slug}`;
   const v = importVerdict(rec);
   const cells = rec.yr || [];
   const lo = costs ? costs.lo : null, hi = costs ? costs.hi : null;
+  const pct = importPowerPct(powerTol);
+  const samePower = pct ? " e de potência semelhante" : "";
 
   const verdictLine = v.always
     ? `Nos <b>${v.total} anos</b> que conseguimos comparar, importar sai mais barato — entre ${fmtEur(v.worst.gl)} e ${fmtEur(v.best.gh)} conforme o ano e conforme o que pagares de transporte e papelada.`
@@ -3538,7 +3549,8 @@ export function renderImportPage({ guides = "", rec, slug, costs, stats, hasMode
       <td class="mut">${fmtEur(lo)}–${fmtEur(hi)}</td>
       <td>${fmtEur(c.ll)}–${fmtEur(c.lh)}</td>
       <td>${fmtEur(c.ptm)}</td>
-      <td style="font-weight:600;color:${c.gl > 0 ? "#177A47" : "#9B2C2C"};">${c.gl > 0 ? `poupa ${fmtEur(c.gl)}` : `mais ${fmtEur(-c.gl)}`}</td>
+      <td style="font-weight:600;color:${c.gl > 0 ? "#177A47" : "#9B2C2C"};">${c.gl > 0 ? `poupa ${fmtEur(c.gl)}` : `mais ${fmtEur(-c.gl)}`}</td>${pct ? `
+      <td class="mut">${c.hp} cv</td>` : ""}
       <td class="mut">${(c.dkm != null && c.ptkm != null) ? `${fmtKm(c.dkm)} / ${fmtKm(c.ptkm)}` : "—"}</td>
       <td class="mut">${c.nde} / ${c.npt}</td></tr>`).join("");
   const kmGap = rec.km_gap;
@@ -3559,7 +3571,7 @@ export function renderImportPage({ guides = "", rec, slug, costs, stats, hasMode
       <div class="side-card" style="max-width:680px;margin:0 auto;">
         <div class="eyebrow" style="margin-bottom:14px;"><span class="e-dot"></span><span class="mono">IMPORTAR DA ALEMANHA · ${B.toUpperCase()} ${M.toUpperCase()}</span></div>
         <h1 class="fc-h1">Vale a pena importar um ${B} ${M} da Alemanha?</h1>
-        <p class="lede" style="font-size:16px;margin:0 0 18px;">Comparámos <b>${fmtNum(rec.nde)} anúncios alemães</b> com <b>${fmtNum(rec.npt)} anúncios portugueses</b> do mesmo modelo, ano a ano, somando ao preço alemão o ISV que esse carro concreto pagaria e a legalização. ${verdictLine}</p>
+        <p class="lede" style="font-size:16px;margin:0 0 18px;">Comparámos <b>${fmtNum(rec.nde)} anúncios alemães</b> com <b>${fmtNum(rec.npt)} anúncios portugueses</b> do mesmo modelo${samePower}, ano a ano, somando ao preço alemão o ISV que esse carro concreto pagaria e a legalização. ${verdictLine}</p>
         <div class="fc-stat-row">
           <div class="fc-stat"><div class="k">ANOS A FAVOR</div><div class="v">${v.wins}/${v.total}</div><div class="s">anos comparados</div></div>
           ${v.best ? `<div class="fc-stat"><div class="k">MELHOR ANO</div><div class="v">${v.best.y}</div><div class="s">${v.best.gl > 0 ? `poupa ${fmtEur(v.best.gl)}` : `perde ${fmtEur(-v.best.gl)}`}</div></div>` : ""}
@@ -3573,11 +3585,12 @@ export function renderImportPage({ guides = "", rec, slug, costs, stats, hasMode
     <section class="section fc-wrap">
       <h2 class="fc-h2">A conta, ano a ano</h2>
       <div class="fc-scroll"><table class="fc-tbl">
-        <thead><tr><th>Ano</th><th>Alemanha (pedido)</th><th>ISV</th><th>Legalização</th><th>Total à porta</th><th>Portugal (pedido)</th><th>Diferença</th><th>Km DE/PT</th><th>Anúncios DE/PT</th></tr></thead>
+        <thead><tr><th>Ano</th><th>Alemanha (pedido)</th><th>ISV</th><th>Legalização</th><th>Total à porta</th><th>Portugal (pedido)</th><th>Diferença</th>${pct ? "<th>Potência</th>" : ""}<th>Km DE/PT</th><th>Anúncios DE/PT</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
       ${kmLine}
-      <p class="fc-p" style="margin-top:12px;">A coluna que decide é a última mas uma: <b>total à porta</b> é o que o carro alemão te fica depois de pago tudo, e é isso que se compara com o preço pedido em Portugal — não o preço alemão sozinho, que é o número com que toda a gente vende a ideia da importação.</p>
+      <p class="fc-p" style="margin-top:12px;">A coluna que decide é a do <b>total à porta</b>: é o que o carro alemão te fica depois de pago tudo, e é isso que se compara com o preço pedido em Portugal — não o preço alemão sozinho, que é o número com que toda a gente vende a ideia da importação.</p>
       <p class="fc-p">Cada linha compara o <b>mesmo ano de matrícula</b> dos dois lados. Sem isso a conta não significa nada: a oferta alemã costuma ser mais nova do que a portuguesa, e uma diferença que fosse só idade apareceria como poupança.</p>
+      ${pct ? `<p class="fc-p">Dentro do ano, cada carro alemão só é comparado com carros portugueses do <b>mesmo tipo de motor</b> (combustão, híbrido ou elétrico) e com uma <b>diferença de potência até ${pct}%</b>, e as potências entram dos dois lados na mesma proporção. Sem isso, um ano em que cá estão à venda sobretudo as versões mais fortes e lá sobretudo as mais fracas apareceria como uma grande poupança. A potência na tabela é a mediana dos carros alemães comparados, e um carro anunciado no OLX e no Standvirtual conta uma só vez.</p>` : ""}
     </section>
     <section class="section fc-wrap">
       <h2 class="fc-h2">O que está nesta conta</h2>
@@ -3593,7 +3606,7 @@ export function renderImportPage({ guides = "", rec, slug, costs, stats, hasMode
       <ul class="fc-ul">
         <li class="fc-li"><b>São preços pedidos dos dois lados</b>, não preços de venda. Negoceia-se na Alemanha e negoceia-se cá, e não sabemos de que lado se cede mais.</li>
         <li class="fc-li"><b>O estado do carro concreto.</b> Um anúncio não diz o histórico de manutenção nem o que vai aparecer na inspeção — e um carro comprado à distância é comprado com menos informação, não com mais.</li>
-        <li class="fc-li"><b>A versão e os quilómetros.</b> Emparelhamos pelo ano de matrícula, e dentro do mesmo ano cabe muita coisa — motorizações diferentes, níveis de equipamento diferentes e quilometragens diferentes. É por isso que a coluna alemã traz o intervalo P25-P75 e não só a mediana.</li>
+        <li class="fc-li"><b>O equipamento e os quilómetros.</b> Na mesma linha cabe muita coisa: níveis de equipamento diferentes, gasolina ao lado de diesel e quilometragens diferentes. É por isso que a coluna alemã traz o intervalo P25-P75 e não só a mediana.</li>
         <li class="fc-li"><b>O teu tempo e as tuas deslocações</b>, a garantia que perdes ou ganhas, e o risco de a legalização correr mal.</li>
         <li class="fc-li"><b>O ISV é a nossa estimativa</b>, a partir do CO2 e da cilindrada que o vendedor alemão declarou. Para carros de 2018 e 2019 o ciclo de medição é ambíguo, o que mexe no valor.</li>
       </ul>
@@ -3622,7 +3635,7 @@ export function renderImportPage({ guides = "", rec, slug, costs, stats, hasMode
   const faqs = [
     [`Vale a pena importar um ${rec.b} ${rec.m} da Alemanha?`,
      v.never
-       ? `Pelos nossos números, não: em nenhum dos ${v.total} anos comparados o preço alemão mais ISV e legalização fica abaixo do que se pede em Portugal por um ${rec.b} ${rec.m} do mesmo ano.`
+       ? `Pelos nossos números, não: em nenhum dos ${v.total} anos comparados o preço alemão mais ISV e legalização fica abaixo do que se pede em Portugal por um ${rec.b} ${rec.m} do mesmo ano${samePower}.`
        : `Em ${v.wins} dos ${v.total} anos comparados, sim. No melhor ano (${v.best.y}) a diferença a favor da importação é de cerca de ${fmtEur(v.best.gl)} depois de somar o ISV e a legalização ao preço pedido na Alemanha.`],
     [`Quanto custa legalizar um ${rec.b} ${rec.m} importado?`,
      `Fora o ISV, entre ${fmtEur(lo)} e ${fmtEur(hi)}: transporte, certificado de conformidade, inspeção tipo B, matrícula no IMT e registo de propriedade. O ISV depende do carro — para este modelo a mediana dos anúncios alemães que conseguimos calcular anda pelos ${fmtEur(rec.isv_med != null ? rec.isv_med : cells[0].isv)}.`],
@@ -3657,7 +3670,7 @@ export function renderImportPage({ guides = "", rec, slug, costs, stats, hasMode
   });
 }
 
-export function renderImportHub({ rows, costs, host, depositCount, builtAt }) {
+export function renderImportHub({ rows, costs, host, depositCount, builtAt, powerTol = null }) {
   const canonical = `https://${host}/pt/importar`;
   const lo = costs ? costs.lo : null, hi = costs ? costs.hi : null;
   const tr = rows.map(r => `<tr>
@@ -3667,11 +3680,12 @@ export function renderImportHub({ rows, costs, host, depositCount, builtAt }) {
       <td class="mut">${fmtNum(r.nde)}</td>
       <td class="mut">${fmtNum(r.npt)}</td></tr>`).join("");
   const winners = rows.filter(r => r.med_gap > 0).length;
+  const pct = importPowerPct(powerTol);
   const days = rows.flatMap(r => r.seen || []).sort();
   const body = crumbs([{ name: "Início", href: "/pt" }, { name: "Importar" }]) + `
     <section class="section fc-wrap" style="padding-top:16px;">
       <h1 class="fc-h1">Importar da Alemanha: em que modelos a conta fecha</h1>
-      <p class="fc-p">Toda a gente que vende importação mostra o mesmo: um simulador de ISV. Um ISV sozinho não decide nada — o que decide é o preço alemão <b>mais</b> o imposto <b>mais</b> a legalização, contra o que o mesmo carro pede em Portugal hoje. É essa conta que está aqui, ano a ano, com as duas pontas medidas em anúncios reais: AutoScout24 de um lado, OLX e Standvirtual do outro.</p>
+      <p class="fc-p">Toda a gente que vende importação mostra o mesmo: um simulador de ISV. Um ISV sozinho não decide nada — o que decide é o preço alemão <b>mais</b> o imposto <b>mais</b> a legalização, contra o que o mesmo carro pede em Portugal hoje. É essa conta que está aqui, ano a ano, com as duas pontas medidas em anúncios reais: AutoScout24 de um lado, OLX e Standvirtual do outro.${pct ? ` Só comparamos carros do mesmo ano, do mesmo tipo de motor e com uma diferença de potência até ${pct}%.` : ""}</p>
       <p class="fc-p">Em <b>${winners} dos ${rows.length}</b> modelos que conseguimos comparar a importação fecha a favor na mediana dos anos. Nos outros, não — e isso também é resposta.${lo != null ? ` Fora o ISV, a legalização anda entre ${fmtEur(lo)} e ${fmtEur(hi)}.` : ""}</p>
       <div class="fc-scroll"><table class="fc-tbl">
         <thead><tr><th>Modelo</th><th>Diferença mediana</th><th>Anos a favor</th><th>Anúncios DE</th><th>Anúncios PT</th></tr></thead>

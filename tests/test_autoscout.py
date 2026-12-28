@@ -301,6 +301,10 @@ class TestPortugueseNamesOnAutoScout:
         assert self._q("Mercedes-Benz", "C 220") == ("mercedes-benz", "c-220", None)
         assert self._q("Citroën", "C3") == ("citroen", "c3", None)
 
+    def test_a_volvo_xc_is_one_word_there(self):
+        assert self._q("Volvo", "XC 60") == ("volvo", "xc60", None)
+        assert self._q("Volvo", "V60") == ("volvo", "v60", None)
+
     def test_the_body_filter_lands_in_the_path_robots_allows(self):
         path = search_path("peugeot", "308", year=2016, body="bt_kombi")
         assert path.startswith("/lst/peugeot/308/bt_kombi?")

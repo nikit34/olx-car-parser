@@ -343,14 +343,18 @@ await check("the import pages exist only where both markets have the same year",
   const hubBody = await hub.text();
   assert(hubBody.includes(`href="/pt/importar/${slugs[0]}"`), "hub does not link its models");
   const days = slugs.flatMap(slug => idoc.models[slug].seen).sort();
-  assert(hubBody.includes(`Recolhido: Alemanha de ${days[0]} a ${days[days.length - 1]}, Portugal até `),
+  const [from, to] = [days[0], days[days.length - 1]];
+  assert(hubBody.includes(`Recolhido: Alemanha ${from === to ? to : `de ${from} a ${to}`}, Portugal até `),
     "hub does not say when the German prices were read");
+  const rule = `diferença de potência até ${Math.round(idoc.power_tol * 100)}%`;
+  assert(hubBody.includes(rule), "the hub is served without the rule its numbers follow");
 
   const r = await get(`/pt/importar/${slugs[0]}`);
   assert(r.status === 200, `/pt/importar/${slugs[0]} → ${r.status}`);
   const body = await r.text();
   assert(body.includes("Total à porta"), "the landed-cost column is missing");
   assert(body.includes("ISV"), "the page never mentions the tax");
+  assert(body.includes(rule) && body.includes("<th>Potência</th>"), "the page is served without the power it compares");
   assert((await get("/pt/importar/nao-existe")).status === 404, "unknown import slug is not a 404");
 
   const j = await get(`/pt/importar/${slugs[0]}.json`);
@@ -358,6 +362,7 @@ await check("the import pages exist only where both markets have the same year",
   const doc = JSON.parse(await j.text());
   assert(doc.slug === slugs[0], "JSON twin is about another model");
   assert(doc.years.length >= 2, "JSON twin published a model with one year");
+  assert(doc.matched_on && doc.years.every(y => y.de_power_median_hp > 0), "JSON twin is served without the power it compares");
   assert(doc.fixed_costs_eur.low > 0 && doc.fixed_costs_eur.high > doc.fixed_costs_eur.low,
     "JSON twin quotes a single legalisation number");
   for (const y of doc.years) {

@@ -82,7 +82,7 @@ def _reducao(age_years: float) -> float:
     return _REDUCAO[-1][1]
 
 
-def _fuel_class(fuel_type) -> str | None:
+def fuel_class(fuel_type) -> str | None:
     """Map canonicalised fuel_type → 'bev' | 'phev' | 'diesel' | 'petrol' | None.
 
     Anything that is not a string counts as missing, which is the same rule
@@ -128,7 +128,7 @@ def compute_isv(co2_g_km, engine_cc, fuel_type, first_reg_year, as_of_year=None,
     would be taxed at the top bracket and the page would print the invented
     figure with a straight face.
     """
-    fclass = _fuel_class(fuel_type)
+    fclass = fuel_class(fuel_type)
     if fclass is None:
         return None
     if fclass == "bev":

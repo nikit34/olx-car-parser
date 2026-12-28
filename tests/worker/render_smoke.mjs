@@ -483,7 +483,7 @@ check("every import page renders and adds up on the page", () => {
     const rec = idoc.models[slug];
     const html = renderImportPage({
       rec, slug, costs: idoc.costs, hasModelPage: true,
-      host: HOST, depositCount: 0, builtAt: idoc.built_at,
+      host: HOST, depositCount: 0, builtAt: idoc.built_at, powerTol: idoc.power_tol,
     });
     assertPage(html, { indexable: true, canonical: `https://${HOST}/pt/importar/${slug}`, label: `importar/${slug}` });
     assert(html.includes("Total à porta"), `${slug}: no landed-cost column`);
@@ -499,7 +499,7 @@ check("every import page renders and adds up on the page", () => {
     const read = from === to ? to : `de ${from} a ${to}`;
     assert(html.includes(`Recolhido: Alemanha ${read}, Portugal até ${idoc.built_at.slice(0, 10)}`)
            && html.includes(`data-updated="${to}"`), `${slug}: German prices of ${read} pass for today's`);
-    const json = importJson(rec, slug, idoc.costs, { host: HOST, builtAt: idoc.built_at });
+    const json = importJson(rec, slug, idoc.costs, { host: HOST, builtAt: idoc.built_at, powerTol: idoc.power_tol });
     assert(json.de_collected.from === from && json.de_collected.to === to, `${slug}: JSON twin drops the dates`);
     assert(json.years.length === rec.yr.length, `${slug}: JSON twin lost a year`);
     assert(json.caveat.includes("asking prices"), `${slug}: JSON twin drops the caveat`);
@@ -513,6 +513,68 @@ check("an import page that does not know when Germany was read does not name a d
   assert(html.includes("Recolhido: Alemanha n/d, Portugal até ") && html.includes('data-updated=""'),
     "the build day stands in for the day the German prices were read");
   assert(importJson(rec, slug, idoc.costs, { host: HOST }).de_collected === null, "the JSON twin invents dates");
+});
+
+check("German prices read over several days carry both ends of the reading", () => {
+  const slug = importSlugs(idoc)[0];
+  const rec = { ...idoc.models[slug], seen: ["2026-12-08", "2026-12-27"] };
+  const page = renderImportPage({ rec, slug, costs: idoc.costs, host: HOST, depositCount: 0, builtAt: idoc.built_at });
+  const hub = renderImportHub({ rows: [{ slug, b: rec.b, m: rec.m, med_gap: rec.med_gap, wins: rec.wins, cells: rec.yr.length,
+                                         nde: rec.nde, npt: rec.npt, seen: rec.seen },
+                                       { slug: "x", b: "X", m: "Y", med_gap: -1, wins: 0, cells: 2, nde: 20, npt: 10, seen: ["2026-12-01", "2026-12-15"] }],
+                                costs: idoc.costs, host: HOST, depositCount: 0, builtAt: idoc.built_at });
+  assert(page.includes("Recolhido: Alemanha de 2026-12-08 a 2026-12-27, Portugal até "), "the page hides how old the oldest German price is");
+  assert(hub.includes("Recolhido: Alemanha de 2026-12-01 a 2026-12-27, Portugal até "), "the hub hides how old the oldest German price is");
+});
+
+check("an import page states the power compared, in the same column on every row", () => {
+  const pct = Math.round(idoc.power_tol * 100);
+  assert(pct > 0, "the fixture predates the comparison by power");
+  for (const slug of importSlugs(idoc)) {
+    const rec = idoc.models[slug];
+    const html = renderImportPage({ rec, slug, costs: idoc.costs, host: HOST, depositCount: 0,
+                                    builtAt: idoc.built_at, powerTol: idoc.power_tol });
+    const table = html.slice(html.indexOf("A conta, ano a ano"), html.indexOf("</table>", html.indexOf("A conta, ano a ano")));
+    const heads = [...table.matchAll(/<th>(.*?)<\/th>/g)].map(m => m[1]);
+    const power = heads.indexOf("Potência");
+    assert(power > heads.indexOf("Diferença"), `${slug}: the power column is missing or pushes the answer out of sight`);
+    const lines = table.slice(table.indexOf("<tbody>")).split("</tr>").slice(0, -1)
+      .map(row => [...row.matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map(m => m[1]));
+    rec.yr.forEach((c, i) => {
+      assert(lines[i].length === heads.length, `${slug} ${c.y}: the row does not line up with the headings`);
+      assert(c.hp > 0 && lines[i][0] === String(c.y) && lines[i][power] === `${c.hp} cv`, `${slug} ${c.y}: the row hides its power`);
+    });
+    assert(html.includes("do mesmo modelo e de potência semelhante"), `${slug}: the summary does not say which cars were compared`);
+    assert(html.includes(`diferença de potência até ${pct}%`), `${slug}: the page does not state the ${pct}% rule`);
+    const json = importJson(rec, slug, idoc.costs, { host: HOST, powerTol: idoc.power_tol });
+    assert(json.matched_on.includes(`power within ${pct}%`), `${slug}: JSON twin does not say how the cars were matched`);
+    assert(json.years.every((y, i) => y.de_power_median_hp === rec.yr[i].hp), `${slug}: JSON twin drops the power`);
+  }
+});
+
+check("the percentage on the import pages is the one the numbers were built with", () => {
+  const slug = importSlugs(idoc)[0];
+  const rec = idoc.models[slug];
+  const common = { costs: idoc.costs, host: HOST, depositCount: 0, builtAt: idoc.built_at, powerTol: 0.2 };
+  const page = renderImportPage({ rec, slug, ...common });
+  const hub = renderImportHub({ rows: [{ slug, b: rec.b, m: rec.m, med_gap: rec.med_gap, wins: rec.wins, cells: rec.yr.length, nde: rec.nde, npt: rec.npt }], ...common });
+  for (const html of [page, hub]) {
+    assert(html.includes("diferença de potência até 20%") && !html.includes("até 15%"), "the page quotes another percentage");
+  }
+  assert(importJson(rec, slug, idoc.costs, common).matched_on.includes("within 20%"), "the JSON twin quotes another percentage");
+});
+
+check("numbers built before the comparison by power do not claim it", () => {
+  const slug = importSlugs(idoc)[0];
+  const rec = { ...idoc.models[slug], yr: idoc.models[slug].yr.map(({ hp, ...c }) => c) };
+  const page = renderImportPage({ rec, slug, costs: idoc.costs, host: HOST, depositCount: 0, builtAt: idoc.built_at });
+  const hub = renderImportHub({ rows: [{ slug, b: rec.b, m: rec.m, med_gap: rec.med_gap, wins: rec.wins, cells: rec.yr.length, nde: rec.nde, npt: rec.npt }],
+                                costs: idoc.costs, host: HOST, depositCount: 0, builtAt: idoc.built_at });
+  for (const html of [page, hub]) {
+    assert(!/potência|undefined|NaN/.test(html), "old numbers are presented as compared by power");
+  }
+  const json = JSON.stringify(importJson(rec, slug, idoc.costs, { host: HOST }));
+  assert(!json.includes("power"), "the JSON twin claims a comparison by power that was not made");
 });
 
 check("a model that loses money says so instead of hiding the row", () => {
@@ -529,8 +591,9 @@ check("the import hub ranks models and states both sides", () => {
     return { slug, b: r.b, m: r.m, med_gap: r.med_gap, wins: r.wins,
              cells: (r.yr || []).length, nde: r.nde, npt: r.npt };
   });
-  const html = renderImportHub({ rows, costs: idoc.costs, host: HOST, depositCount: 0, builtAt: idoc.built_at });
+  const html = renderImportHub({ rows, costs: idoc.costs, host: HOST, depositCount: 0, builtAt: idoc.built_at, powerTol: idoc.power_tol });
   assertPage(html, { indexable: true, canonical: `https://${HOST}/pt/importar`, label: "importar hub" });
+  assert(html.includes(`diferença de potência até ${Math.round(idoc.power_tol * 100)}%`), "the hub does not say which cars are compared");
   assert(html.includes("AutoScout24"), "the hub never says where the German prices come from");
   const gaps = rows.map(r => r.med_gap);
   assert(gaps.slice(1).every((g, i) => g <= gaps[i]), "the hub is not ranked by the difference");

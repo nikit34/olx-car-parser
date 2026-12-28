@@ -39,6 +39,7 @@ Use:
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import time
 from datetime import datetime, timedelta
@@ -66,10 +67,12 @@ def as24_query(brand: str, model: str) -> tuple[str, str, str | None]:
     body type. Asking for the Portuguese name gets a 404, so the suffix is moved
     into the body filter and the base model is queried instead. Everything else
     goes through unchanged: AutoScout24 canonicalises "/mercedes-benz/c-220" to
-    its own path on a redirect, so no per-model table is needed.
+    its own path on a redirect, so no per-model table is needed. The exception
+    is a Volvo "XC 60", which is one word there and a 404 with the space.
     """
     from src.analytics.model_pages import slugify
 
+    model = re.sub(r"^XC (?=\d)", "XC", model.strip())
     low = f" {model.strip().lower()}"
     for suffix, body in _BODY_SUFFIXES:
         if low.endswith(suffix):

@@ -1142,6 +1142,7 @@ async function handleImportHub(request, env, url) {
   if (!rows.length) return notFoundPage(request, env, url);
   return publicHtml(renderImportHub({
     rows, costs: doc.costs, host: url.host, depositCount: null, builtAt: doc.built_at,
+    powerTol: doc.power_tol,
   }));
 }
 
@@ -1155,14 +1156,16 @@ async function handleImportPage(request, env, url) {
   const doc = await getImports(env);
   const rec = doc && doc.models ? doc.models[slug] : null;
   if (!rec || !importOk(rec)) return notFoundPage(request, env, url);
-  if (wantsJson) return jsonResponse(importJson(rec, slug, doc.costs, { host: url.host, builtAt: doc.built_at }));
+  if (wantsJson) return jsonResponse(importJson(rec, slug, doc.costs, {
+    host: url.host, builtAt: doc.built_at, powerTol: doc.power_tol,
+  }));
   const mdoc = await getModels(env);
   const hasModelPage = !!(mdoc && mdoc.models && mdoc.models[slug]);
   return publicHtml(renderImportPage({
       guides: guideBlock("importar"),
     rec, slug, costs: doc.costs, hasModelPage,
     host: url.host, depositCount: null, builtAt: doc.built_at,
-    historyUrl: env.HISTORY_REPORT_URL || null,
+    historyUrl: env.HISTORY_REPORT_URL || null, powerTol: doc.power_tol,
   }));
 }
 
@@ -2234,7 +2237,7 @@ async function handleLlmsTxt(request, env, url) {
     `- \`${base}/pt/precos/{distrito}\` — o mercado de um distrito`,
     `- \`${base}/pt/depreciacao/{slug}\` — curva de desvalorização, custo de cada ano de idade e onde a queda abranda (existe onde há histórico suficiente)`,
     `- \`${base}/pt/liquidez/{slug}\` — quanto tempo esse modelo demora a sair do OLX: percentagem retirada pelo vendedor em 30/60/90 dias (os anúncios que só chegaram ao fim do prazo contam como por vender), mediana, e os mesmos cortes por faixa de preço, idade e distrito (+ .json)`,
-    `- \`${base}/pt/importar/{slug}\` — preço pedido na Alemanha + ISV + legalização contra o preço pedido em Portugal, ano a ano (+ .json)`,
+    `- \`${base}/pt/importar/{slug}\` — preço pedido na Alemanha + ISV + legalização contra o preço pedido em Portugal, ano a ano e entre carros de potência semelhante (+ .json)`,
     `- \`${base}/pt/comparar/{slug-a}-vs-{slug-b}\` — comparação entre dois modelos`,
     `- \`${base}/pt/mercado/indice/{AAAA}-W{SS}\` — corte semanal permanente do mercado`,
     `- \`${base}/pt/mercado/indice/{AAAA}-{MM}\` — corte mensal permanente, mediana dos cortes semanais desse mês`,
