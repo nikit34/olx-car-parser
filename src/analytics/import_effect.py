@@ -102,6 +102,12 @@ def _block(cells, rng, min_cells: int) -> dict | None:
             "publishable": bool(lo > 0 or hi < 0)}
 
 
+def _sold(outcomes: pd.DataFrame) -> pd.Series:
+    if "sold" in outcomes.columns:
+        return outcomes["sold"].astype(bool)
+    return ~outcomes["still_active"].astype(bool)
+
+
 def import_effect(listings: pd.DataFrame, outcomes: pd.DataFrame,
                   predictions: dict | None = None,
                   now=None, seed: int = SEED) -> dict | None:
@@ -128,7 +134,7 @@ def import_effect(listings: pd.DataFrame, outcomes: pd.DataFrame,
     age = (now - pd.to_datetime(df["first_seen_at"], utc=True, errors="coerce")
            ).dt.total_seconds() / 86400.0
     obs = df[age >= WINDOW_DAYS].copy()
-    obs["_gone"] = (~obs["still_active"].astype(bool)) & (obs["days"] <= WINDOW_DAYS)
+    obs["_gone"] = _sold(obs) & (obs["days"] <= WINDOW_DAYS)
 
     rng = np.random.default_rng(seed)
     keys = ["_src", "brand", "model", "_y3"]
@@ -137,7 +143,7 @@ def import_effect(listings: pd.DataFrame, outcomes: pd.DataFrame,
 
     price = None
     if predictions:
-        clean = df[(~df["still_active"].astype(bool)) & (~df["cut"].astype(bool))
+        clean = df[_sold(df) & (~df["cut"].astype(bool))
                    & df["last_ask"].notna() & (df["last_ask"] > 0)
                    & (df["days"] <= MAX_SOLD_DAYS)].copy()
         clean["_pred"] = clean["car_id"].astype(str).map(predictions)

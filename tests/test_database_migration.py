@@ -17,7 +17,7 @@ from sqlalchemy import create_engine, text
 
 from tests.conftest import reset_module_engine_cache
 
-PINNED_SCHEMA = (10, "3737e7db2604")
+PINNED_SCHEMA = (11, "ad74526f7a72")
 
 
 def _table_columns(url: str, table: str) -> set[str]:

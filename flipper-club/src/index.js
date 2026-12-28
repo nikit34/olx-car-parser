@@ -2233,7 +2233,7 @@ async function handleLlmsTxt(request, env, url) {
     `- \`${base}/pt/preco/{slug}/{distrito}\` — o mesmo modelo num distrito`,
     `- \`${base}/pt/precos/{distrito}\` — o mercado de um distrito`,
     `- \`${base}/pt/depreciacao/{slug}\` — curva de desvalorização, custo de cada ano de idade e onde a queda abranda (existe onde há histórico suficiente)`,
-    `- \`${base}/pt/liquidez/{slug}\` — quanto tempo esse modelo demora a sair do OLX: percentagem que sai em 30/60/90 dias, mediana, e os mesmos cortes por faixa de preço, idade e distrito (+ .json)`,
+    `- \`${base}/pt/liquidez/{slug}\` — quanto tempo esse modelo demora a sair do OLX: percentagem retirada pelo vendedor em 30/60/90 dias (os anúncios que só chegaram ao fim do prazo contam como por vender), mediana, e os mesmos cortes por faixa de preço, idade e distrito (+ .json)`,
     `- \`${base}/pt/importar/{slug}\` — preço pedido na Alemanha + ISV + legalização contra o preço pedido em Portugal, ano a ano (+ .json)`,
     `- \`${base}/pt/comparar/{slug-a}-vs-{slug-b}\` — comparação entre dois modelos`,
     `- \`${base}/pt/mercado/indice/{AAAA}-W{SS}\` — corte semanal permanente do mercado`,

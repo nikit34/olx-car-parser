@@ -70,6 +70,7 @@ class Listing(Base):
     # post date here. To measure scrape freshness/coverage use ``last_scraped_at``.
     last_seen_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
     last_scraped_at = Column(DateTime, default=_utcnow, index=True)  # wall-clock of the last scrape upsert that touched this row
+    valid_until = Column(DateTime)
     is_active = Column(Boolean, default=True)
     deactivated_at = Column(DateTime)          # When listing went inactive (sold/removed)
     deactivation_reason = Column(String)       # "sold", "expired", "removed", "unknown"

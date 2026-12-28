@@ -37,6 +37,7 @@ from typing import Mapping
 import numpy as np
 import pandas as pd
 
+from src.analytics.ad_expiry import GONE
 from src.analytics.photo_match import (
     MIN_MATCHED_PHOTOS, comparable_galleries, photo_overlap,
 )
@@ -305,7 +306,7 @@ def compute_match_score(
 def compute_segment_dom_median(
     listings_df: pd.DataFrame,
 ) -> dict[tuple, float]:
-    """Median days-on-market for sold listings per segment.
+    """Median days an ad stayed up per segment, whether it sold or ran out.
 
     Returns a map keyed on (brand, model, generation_or_None) with a
     (brand, model, None) fallback entry — the same shape
@@ -333,7 +334,7 @@ def compute_segment_dom_median(
         df = df[df["duplicate_of"].isna()]
     is_active = df["is_active"].astype(bool)
     reason = df["deactivation_reason"].astype(str)
-    sold = df[(~is_active) & (reason == "sold")].copy()
+    sold = df[(~is_active) & reason.isin(GONE)].copy()
     if sold.empty:
         return {}
 
@@ -400,7 +401,7 @@ def find_relists(
 ) -> pd.DataFrame:
     """Scan a listings dataframe for re-listing pairs.
 
-    For each row with ``deactivation_reason == "sold"``, search for
+    For each row that left the site, sold or ran out, search for
     candidate listings of the same brand+model+year whose
     ``first_seen_at`` falls within the segment's adaptive window
     (4 × DoM, clamped) after the original's ``deactivated_at``. One
@@ -447,7 +448,7 @@ def find_relists(
         else pd.Series("", index=df.index)
     )
     is_original = (
-        (~is_active) & (reason == "sold") & df["__deact"].notna()
+        (~is_active) & reason.isin(GONE) & df["__deact"].notna()
     ).to_numpy()
     if not is_original.any():
         return _empty_relist_df()

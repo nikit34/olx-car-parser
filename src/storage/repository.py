@@ -1118,7 +1118,12 @@ def get_listings_df(session: Session, country_code: str = "PT") -> pd.DataFrame:
     Batches the price-snapshot load into one query keyed by listing id,
     replacing the old N+1 lazy-relationship access that fired one SELECT
     per listing on the hot dashboard-load path.
+
+    An ad whose run ended is handed out as ``ran_out`` although the table says
+    ``sold``, see ``analytics.ad_expiry``.
     """
+    from src.analytics.ad_expiry import with_ran_out
+
     query = session.query(Listing)
     if country_code is not None:
         code = str(country_code).upper()
@@ -1257,6 +1262,7 @@ def get_listings_df(session: Session, country_code: str = "PT") -> pd.DataFrame:
             "first_seen_at": l.first_seen_at,
             "last_seen_at": l.last_seen_at,
             "last_scraped_at": l.last_scraped_at,
+            "valid_until": l.valid_until,
             # Enrichment columns
             "sub_model": l.sub_model,
             "trim_level": l.trim_level,
@@ -1309,7 +1315,7 @@ def get_listings_df(session: Session, country_code: str = "PT") -> pd.DataFrame:
             **_seller_columns_for(sellers_by_uuid.get(l.seller_uuid)),
         })
     frame = pd.DataFrame(rows)
-    return frame.iloc[0:0] if no_rows else frame
+    return frame.iloc[0:0] if no_rows else with_ran_out(frame)
 
 
 def _seller_columns_for(seller) -> dict:

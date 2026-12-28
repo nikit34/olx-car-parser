@@ -31,6 +31,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from src.analytics.ad_expiry import not_sold
 from src.analytics.liquidity import relist_roots
 
 MIN_ASK_EUR = 100.0
@@ -120,7 +121,7 @@ def build_outcomes(
 
     Columns: ``car_id`` (first advert), ``n_ads``, ``first_seen_at``,
     ``ended_at``, ``days`` (calendar, the gaps between adverts included),
-    ``sold`` (it ended and did not come back), ``first_ask``, ``last_ask``,
+    ``sold`` (its last advert was taken down before the run ended), ``first_ask``, ``last_ask``,
     ``min_ask``, ``ask_change_pct`` (negative = the seller came down),
     ``cut`` (came down by more than 1%), ``first_cut_day`` (days from the first
     advert to the first time the ask stepped down, NaN when it never did),
@@ -145,6 +146,7 @@ def build_outcomes(
             end = end.fillna(pd.to_datetime(df[col], errors="coerce", utc=True))
     df["_start"], df["_end"] = start, end
     df["_active"] = df["is_active"].astype(bool) if "is_active" in df.columns else False
+    df["_ran_out"] = not_sold(df)
 
     if now is None:
         now = end.max()
@@ -156,6 +158,7 @@ def build_outcomes(
         "first_seen_at": by_car["_start"].min(),
         "ended_at": by_car["_end"].max(),
         "still_active": by_car["_active"].any(),
+        "ran_out": by_car["_ran_out"].last(),
     })
     first_ad = df.sort_values("_start").groupby("car_id", sort=False).head(1).set_index("car_id")
     for col in ("brand", "model", "year"):
@@ -163,7 +166,7 @@ def build_outcomes(
             out[col] = first_ad[col]
 
     out["days"] = (out["ended_at"] - out["first_seen_at"]).dt.total_seconds() / 86400.0
-    out["sold"] = ~out["still_active"]
+    out["sold"] = ~out["still_active"] & ~out["ran_out"]
 
     asks = _ask_trajectory(df, snapshots)
     out = out.join(asks)

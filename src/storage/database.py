@@ -185,7 +185,7 @@ def _merge_import_listings(conn, batch: int = 2000) -> int:
     return moved
 
 
-_SCHEMA_VERSION = 10  # bump when _migrate_columns or _dead_json_keys changes
+_SCHEMA_VERSION = 11  # bump when _migrate_columns or _dead_json_keys changes
 
 
 def _read_schema_version(conn) -> int:
@@ -275,6 +275,7 @@ def init_db(db_url: str | None = None):
         # them (~all within one deep run); lets us measure real scrape
         # freshness/coverage instead of misreading posted-date as staleness.
         ("last_scraped_at", "TIMESTAMP"),
+        ("valid_until", "TIMESTAMP"),
     ]
     _migrate_unmatched_columns = [
         ("source", "TEXT DEFAULT 'olx'"),

@@ -18,8 +18,9 @@ measured against accepted prices is a claim they are not making, and it is
 checkable — the sample size sits next to every row.
 
 What it is not: a transaction log. A seller can still be haggled down at the
-kerb after the advert comes down, and a car that vanished without selling looks
-the same as one that sold. ``max_days`` exists to keep the second kind out.
+kerb after the advert comes down, and a car the seller withdrew looks the same
+as one that sold. An advert that ran out is left out, because nobody took the
+car at that price, and ``max_days`` keeps the longest stories out.
 """
 
 from __future__ import annotations
@@ -46,7 +47,9 @@ def accepted_price_rows(outcomes: pd.DataFrame, max_days: float = MAX_DAYS) -> p
     need = {"still_active", "cut", "last_ask", "days"}
     if outcomes is None or outcomes.empty or not need.issubset(outcomes.columns):
         return pd.DataFrame()
-    return outcomes[(~outcomes["still_active"].astype(bool))
+    ended = (outcomes["sold"] if "sold" in outcomes.columns
+             else ~outcomes["still_active"].astype(bool)).astype(bool)
+    return outcomes[ended
                     & (~outcomes["cut"].astype(bool))
                     & outcomes["last_ask"].notna() & (outcomes["last_ask"] > 0)
                     & outcomes["days"].notna() & (outcomes["days"] <= max_days)].copy()

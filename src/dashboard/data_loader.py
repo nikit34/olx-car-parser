@@ -641,7 +641,8 @@ def prepare_active_for_model(
     model sees the exact same feature prep in both paths.
 
     ``include_sold=True`` keeps inactive listings whose
-    ``deactivation_reason == "sold"`` in the result, alongside actives.
+    ``deactivation_reason`` is ``"sold"`` or ``"ran_out"`` in the result,
+    alongside actives.
     Used by training to roughly 3× the row count (~6 k active vs ~12 k
     sold on the 2026-05-03 release); the price-model side of training
     applies a per-row target discount + sample-weight haircut to those
@@ -652,6 +653,7 @@ def prepare_active_for_model(
     fair-price predictions for listings the user can actually buy.
     """
     from src.models.generations import get_generation
+    from src.analytics.ad_expiry import GONE
     from src.analytics.turnover import compute_turnover_stats
 
     if listings_df.empty:
@@ -663,7 +665,7 @@ def prepare_active_for_model(
             if "deactivation_reason" in listings_df.columns:
                 mask = mask | (
                     (~listings_df["is_active"].astype(bool))
-                    & (listings_df["deactivation_reason"].astype(str) == "sold")
+                    & listings_df["deactivation_reason"].astype(str).isin(GONE)
                 )
             active = listings_df[mask].copy()
         else:
@@ -834,6 +836,8 @@ def compute_signals(
                 trend_map[(brand, model)] = round((new_med - old_med) / old_med * 100, 1)
 
     # --- Sale velocity: fraction of recently deactivated listings sold within 21 days ---
+    from src.analytics.ad_expiry import not_sold
+
     velocity_map: dict[tuple, float] = {}
     inactive = listings_df[~listings_df["is_active"]].copy() if "is_active" in listings_df.columns else pd.DataFrame()
     if not inactive.empty and {"deactivated_at", "first_seen_at", "brand", "model"}.issubset(inactive.columns):
@@ -842,7 +846,8 @@ def compute_signals(
             sold["_lifespan"] = (
                 pd.to_datetime(sold["deactivated_at"]) - pd.to_datetime(sold["first_seen_at"])
             ).dt.days
-            sold = sold[sold["_lifespan"] > 0]
+            sold = sold[(sold["_lifespan"] > 0)
+                        & ~(not_sold(sold) & (sold["_lifespan"] <= 21))]
             group_keys = ["brand", "model", "generation"] if "generation" in sold.columns else ["brand", "model"]
             for keys, group in sold.groupby(group_keys, dropna=False):
                 if len(group) < 3:

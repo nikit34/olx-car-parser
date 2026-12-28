@@ -18,14 +18,15 @@ def compute_turnover_stats(
       a fortnight later as a sale. It fed the deal scorer's liquidity multiplier,
       so the segments that relist most — the cheap, OLX-heavy ones — were scored
       as the quickest to sell.
-    - weekly_turnover: % of listings that went in the last 7 days. Given
-      ``relisted`` (or ``pairs``), the ones that came back are not counted,
-      because they did not sell.
+    - weekly_turnover: % of listings that went in the last 7 days, without the
+      ads that ran out. Given ``relisted`` (or ``pairs``), the ones that came
+      back are not counted either, because they did not sell.
 
     A segment thinner than the curve's floor gets no ``avg_days_to_sell`` at
     all rather than a mean over three listings; callers already treat the
     missing value as "no liquidity signal".
     """
+    from src.analytics.ad_expiry import not_sold
     from src.analytics.liquidity import dom_by_segment
 
     group_keys = ["brand", "model", "generation"]
@@ -54,7 +55,7 @@ def compute_turnover_stats(
 
     total["avg_days_to_sell"] = [_days(row) for row in total.itertuples(index=False)]
 
-    inactive = df[df["is_active"] == False]
+    inactive = df[(df["is_active"] == False) & ~not_sold(df)]  # noqa: E712
     if not inactive.empty and relisted:
         inactive = inactive[~inactive["olx_id"].astype(str).isin(relisted)]
     if inactive.empty:

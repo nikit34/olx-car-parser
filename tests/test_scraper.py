@@ -478,6 +478,14 @@ class TestOlxApiOfferParsing:
             assert raw.olx_id  # never blank
             assert not raw.olx_id.isdigit()  # slug, not numeric id
 
+    def test_the_end_of_the_run_is_read_in_utc(self):
+        import pathlib
+        from datetime import datetime
+        offer = _json.loads((pathlib.Path(__file__).parent
+                             / "fixtures/api/olx_offers.json").read_text())[0]
+        assert _offer_to_raw(offer).valid_until == datetime(2026, 6, 18, 11, 13, 55)
+        assert _offer_to_raw({**offer, "valid_to_time": None}).valid_until is None
+
 
 class TestDescriptionChromeStrip:
     def test_strips_anotacoes_reportar_prefix(self):

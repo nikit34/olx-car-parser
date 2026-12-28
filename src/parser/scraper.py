@@ -15,6 +15,7 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from datetime import datetime
 
 import httpx
 from bs4 import BeautifulSoup
@@ -189,6 +190,7 @@ class RawListing:
     seller_type: str = "Particular"
     description: str = ""
     source: str = "olx"  # "olx" or "standvirtual"
+    valid_until: datetime | None = None
 
     # Seller pointer — extracted cheaply from the detail-page HTML during
     # ``scrape_listing_detail``. ``seller_uuid`` stays None at scrape time;
@@ -1361,6 +1363,7 @@ def _offer_to_raw(offer: dict) -> RawListing:
     posted = _parse_iso_dt(offer.get("created_time"))
     if posted:
         raw._posted_at = posted
+    raw.valid_until = _parse_iso_dt(offer.get("valid_to_time"))
 
     return raw
 

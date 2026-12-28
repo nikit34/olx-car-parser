@@ -619,7 +619,7 @@ export function modelInsights(rec, stats) {
   // 2. Time to sell — the seller's question, and the buyer's leverage.
   if (rec.lq && rec.lq.s30 != null && stats.goneMed) {
     const mine = rec.lq.s30, mkt = stats.goneMed;
-    const tail = `${pct(mine)} em cada 100 saem do ar no primeiro mês (mercado: ${pct(mkt)}), em ${fmtNum(rec.lq.n)} anúncios acompanhados`;
+    const tail = `${pct(mine)} em cada 100 são retirados pelo vendedor no primeiro mês (mercado: ${pct(mkt)}), em ${fmtNum(rec.lq.n)} anúncios acompanhados`;
     if (mine >= mkt * 1.12) {
       out.push(`Sai depressa: <b>${tail}</b>. A anunciar, tens pouca pressão para descer o preço; a comprar, os bons exemplares desaparecem em dias.`);
     } else if (mine <= mkt * 0.88) {
@@ -1699,6 +1699,10 @@ export function liquidityChart(lq, { w = 640, h = 210, color = "#177A47" } = {})
     ${dots}${mark}${xlab}</svg>`;
 }
 
+function stillListed(lq) {
+  return lq.cn != null ? Math.max(0, lq.cn - (lq.xn || 0)) : null;
+}
+
 export function liquidityJson(rec, slug, { host, builtAt } = {}) {
   const lq = rec.lq || {};
   const cut = cells => (cells || []).map(c => ({
@@ -1709,9 +1713,10 @@ export function liquidityJson(rec, slug, { host, builtAt } = {}) {
     slug, brand: rec.b, model: rec.m,
     url: `https://${host}/pt/liquidez/${slug}`,
     measure: "days from the listing appearing on OLX to the last scrape cycle that saw it live",
-    estimator: "kaplan-meier, listings still on sale censored at the last scrape",
+    estimator: "kaplan-meier, listings still on sale and listings that expired unsold are censored at the last scrape that saw them",
     sample_ended: lq.n != null ? lq.n : null,
-    sample_still_listed: lq.cn != null ? lq.cn : null,
+    sample_still_listed: stillListed(lq),
+    sample_expired: lq.xn != null ? lq.xn : null,
     median_days: lq.md != null ? lq.md : null,
     p25_days: lq.q1 != null ? lq.q1 : null,
     p75_days: lq.q3 != null ? lq.q3 : null,
@@ -1724,7 +1729,7 @@ export function liquidityJson(rec, slug, { host, builtAt } = {}) {
     by_price: cut(lq.pb), by_age: cut(lq.ab), by_district: cut(lq.dt),
     updated: builtAt || null,
     licence: licenseUrl(host),
-    caveat: "a listing leaving OLX is not proof of a sale: an ad runs in 30-day cycles and can simply expire",
+    caveat: "a listing taken down by its seller is not proof of a sale; one that ran to the end of its cycle is counted as unsold",
   };
 }
 
@@ -1747,6 +1752,11 @@ export function renderLiquidityPage({ rec, slug, market, hasDepreciation = false
   const mkt = market || {};
   const s30 = liqPct(lq.s30);
   const still90 = lq.s90 != null ? liqPct(1 - lq.s90) : null;
+  const listed = stillListed(lq);
+  const others = [
+    listed ? `${fmtNum(listed)} que ainda lá estão` : "",
+    lq.xn ? `${fmtNum(lq.xn)} que acabaram no fim do prazo` : "",
+  ].filter(Boolean).join(" e ");
   const vsMkt = mkt.s30 != null
     ? (lq.s30 >= mkt.s30 * 1.12 ? "acima" : lq.s30 <= mkt.s30 * 0.88 ? "abaixo" : "media")
     : null;
@@ -1791,7 +1801,7 @@ export function renderLiquidityPage({ rec, slug, market, hasDepreciation = false
       <div class="side-card" style="max-width:680px;margin:0 auto;">
         <div class="eyebrow" style="margin-bottom:14px;"><span class="e-dot"></span><span class="mono">TEMPO DE VENDA · OLX E STANDVIRTUAL</span></div>
         <h1 class="fc-h1">Quanto tempo demora a vender um ${B} ${M}?</h1>
-        <p class="lede" style="font-size:16px;margin:0 0 18px;">Acompanhámos <b>${fmtNum(lq.n)} anúncios</b> de ${B} ${M} até saírem do ar${lq.cn ? `, mais ${fmtNum(lq.cn)} que ainda lá estão` : ""}: <b>${s30} em cada 100 desaparecem no primeiro mês</b>${lq.md != null ? `, e a mediana está nos <b>${lq.md} dias</b>` : ""}. ${verdict}</p>
+        <p class="lede" style="font-size:16px;margin:0 0 18px;">Acompanhámos <b>${fmtNum(lq.n)} anúncios</b> de ${B} ${M} até o vendedor os retirar${others ? `, mais ${others}` : ""}: <b>${s30} em cada 100 são retirados no primeiro mês</b>${lq.md != null ? `, e a mediana está nos <b>${lq.md} dias</b>` : ""}. ${verdict}</p>
         <div class="fc-stat-row">
           <div class="fc-stat"><div class="k">EM 30 DIAS</div><div class="v">${s30}%</div><div class="s">${mkt.s30 != null ? `mercado: ${liqPct(mkt.s30)}%` : "dos anúncios saem"}</div></div>
           ${lq.md != null ? `<div class="fc-stat"><div class="k">MEDIANA</div><div class="v">${lq.md} d</div><div class="s">${(lq.q1 != null && lq.q3 != null) ? `metade sai entre ${lq.q1} e ${lq.q3} dias` : "até sair do mercado"}</div></div>` : ""}
@@ -1801,7 +1811,7 @@ export function renderLiquidityPage({ rec, slug, market, hasDepreciation = false
         ${provenance({ n: lq.n, builtAt, unit: "carros acompanhados até saírem",
                        measureId: "days-on-market-km",
                        measure: "Dias entre o carro aparecer no OLX ou no Standvirtual e o último ciclo que o viu no ar, somando os anúncios repetidos do mesmo carro",
-                       extra: `Kaplan-Meier, com ${lq.cn ? fmtNum(lq.cn) + " anúncios" : "os anúncios"} ainda à venda contados como censurados` })}
+                       extra: `Kaplan-Meier, com ${listed ? fmtNum(listed) + " anúncios" : "os anúncios"} ainda à venda${lq.xn ? ` e ${fmtNum(lq.xn)} que acabaram no fim do prazo` : ""} contados como censurados` })}
       </div>
     </div>
     <section class="section fc-wrap">
@@ -1814,7 +1824,7 @@ export function renderLiquidityPage({ rec, slug, market, hasDepreciation = false
     </section>
     <section class="section fc-wrap">
       <h2 class="fc-h2">Sair do ar não é o mesmo que vender</h2>
-      <p class="fc-p">Um anúncio do OLX corre em ciclos de 30 dias, e isso vê-se nos dados: há uma acumulação de saídas exatamente nesse dia, em todos os modelos. Um anúncio que acaba aí tanto pode ter vendido como ter expirado sem que ninguém o renovasse, e nós não distinguimos as duas coisas — quem sabe é o vendedor. É por isso que a primeira frase desta página é a percentagem que sai no primeiro mês e não uma mediana: a mediana cai dentro desse degrau em quase todos os modelos e acaba a descrever o ciclo do OLX em vez do ${B} ${M}.</p>
+      <p class="fc-p">Um anúncio do OLX corre em ciclos de 30 dias, e quando o prazo acaba sem ser renovado o carro continua por vender. Até 28 de dezembro de 2026 contávamos esse fim como os outros, e por isso quase todos os modelos pareciam vender em 30 dias certos. Agora esses anúncios contam como carros ainda por vender${lq.xn ? ` (${fmtNum(lq.xn)} de ${B} ${M})` : ""}, e o que esta página mede é quando o vendedor retira o anúncio. É o sinal mais próximo de uma venda que se vê de fora, mas não é uma prova: também se retira o anúncio de um carro que se decidiu não vender.</p>
       ${relistBlock}
     </section>
     ${pb.length ? `<section class="section fc-wrap">
@@ -1848,7 +1858,7 @@ export function renderLiquidityPage({ rec, slug, market, hasDepreciation = false
 
   const faqs = [
     [`Quanto tempo demora a vender um ${rec.b} ${rec.m} em Portugal?`,
-     `${s30} em cada 100 anúncios de ${rec.b} ${rec.m} saem do ar no primeiro mês${lq.md != null ? `, e a mediana é de ${lq.md} dias` : ""}, medido em ${lq.n} anúncios acompanhados até ao fim${lq.cn ? ` e ${lq.cn} ainda à venda` : ""}. Sair do ar não prova a venda: um anúncio corre em ciclos de 30 dias e pode expirar sem ter vendido.`],
+     `${s30} em cada 100 anúncios de ${rec.b} ${rec.m} são retirados pelo vendedor no primeiro mês${lq.md != null ? `, e a mediana é de ${lq.md} dias` : ""}, medido em ${lq.n} anúncios acompanhados até ao fim${listed ? ` e ${listed} ainda à venda` : ""}. Um anúncio que acaba no fim do prazo sem ser renovado conta como carro por vender, e retirar o anúncio também não prova a venda.`],
   ];
   if (spread) faqs.push([
     `O preço muda o tempo que um ${rec.b} ${rec.m} demora a vender?`,
@@ -1862,7 +1872,7 @@ export function renderLiquidityPage({ rec, slug, market, hasDepreciation = false
 
   return layout({
     title: `${rec.b} ${rec.m}: quanto tempo demora a vender`,
-    description: `${s30}% dos anúncios de ${rec.b} ${rec.m} saem do ar no primeiro mês${lq.md != null ? ` e a mediana é de ${lq.md} dias` : ""}, medido em ${lq.n} anúncios acompanhados ao longo do tempo. Por faixa de preço, idade e distrito.`,
+    description: `${s30}% dos anúncios de ${rec.b} ${rec.m} são retirados pelo vendedor no primeiro mês${lq.md != null ? ` e a mediana é de ${lq.md} dias` : ""}, medido em ${lq.n} anúncios acompanhados ao longo do tempo. Por faixa de preço, idade e distrito.`,
     canonical, body, zone: "all", nav: "precos", depositCount, index: true, host,
     altJson: `${canonical}.json`,
     jsonLd: {
@@ -1871,7 +1881,7 @@ export function renderLiquidityPage({ rec, slug, market, hasDepreciation = false
         {
           "@type": "Dataset", "license": licenseUrl(host), "url": canonical, "inLanguage": "pt-PT",
           "name": `Tempo até vender de ${rec.b} ${rec.m} em Portugal`,
-          "description": `Dias que um anúncio de ${rec.b} ${rec.m} fica à venda antes de sair do ar, estimado por Kaplan-Meier sobre ${lq.n} anúncios terminados${lq.cn ? ` e ${lq.cn} ainda ativos` : ""}, com cortes por faixa de preço, idade e distrito.`,
+          "description": `Dias que um anúncio de ${rec.b} ${rec.m} fica à venda antes de o vendedor o retirar, estimado por Kaplan-Meier sobre ${lq.n} anúncios retirados${listed ? `, ${listed} ainda ativos` : ""}${lq.xn ? ` e ${lq.xn} que acabaram no fim do prazo` : ""}, com cortes por faixa de preço, idade e distrito.`,
           "creator": { "@type": "Organization", "name": "Carsbuyer", "url": `https://${host}/` },
           "isAccessibleForFree": true, "dateModified": builtAt || undefined,
           "variableMeasured": ["Dias até o anúncio sair (mediana)", "Percentagem que sai em 30 dias"],
@@ -1909,9 +1919,9 @@ export function renderLiquidityHub({ rows, market, host, depositCount, builtAt }
   const body = crumbs([{ name: "Início", href: "/pt" }, { name: "Tempo de venda" }]) + `
     <section class="section fc-wrap" style="padding-top:16px;">
       <h1 class="fc-h1">Quanto tempo demora a vender cada carro em Portugal</h1>
-      <p class="fc-p">Quantos anúncios de cada modelo saem do ar no primeiro mês, e ao fim de quantos dias sai metade. Acompanhamos os anúncios ao longo do tempo — isto não é estimado a partir do preço, é o que aconteceu — e a conta inclui os que ainda estão à venda, que é o que a impede de ficar curta.</p>
+      <p class="fc-p">Quantos anúncios de cada modelo são retirados pelo vendedor no primeiro mês, e ao fim de quantos dias sai metade. Acompanhamos os anúncios ao longo do tempo — isto não é estimado a partir do preço, é o que aconteceu — e a conta inclui os que ainda estão à venda, que é o que a impede de ficar curta.</p>
       ${(fastest && slowest && fastest !== slowest) ? `<p class="fc-p">Do mais rápido ao mais lento: um ${escapeHtml(fastest.b)} ${escapeHtml(fastest.m)} sai no primeiro mês em <b>${liqPct(fastest.lq.s30)}%</b> dos casos, um ${escapeHtml(slowest.b)} ${escapeHtml(slowest.m)} em <b>${liqPct(slowest.lq.s30)}%</b>. Se vais anunciar, é a diferença entre pedir o preço todo e ter de ceder; se vais comprar, é onde tens margem para negociar.</p>` : ""}
-      ${mkt.s30 != null ? `<p class="fc-p">No conjunto do mercado saem <b>${liqPct(mkt.s30)} em cada 100</b> no primeiro mês${mkt.md != null ? `, com uma mediana de <b>${mkt.md} dias</b>` : ""}. Um anúncio do OLX corre em ciclos de 30 dias e muitos desaparecem exatamente aí, por isso desaparecer não prova que vendeu.</p>` : ""}
+      ${mkt.s30 != null ? `<p class="fc-p">No conjunto do mercado saem <b>${liqPct(mkt.s30)} em cada 100</b> no primeiro mês${mkt.md != null ? `, com uma mediana de <b>${mkt.md} dias</b>` : ""}. Um anúncio do OLX corre em ciclos de 30 dias e muitos acabam aí sem serem renovados. Esses contam como carros ainda por vender.</p>` : ""}
       <div class="fc-scroll"><table class="fc-tbl">
         <thead><tr><th>Modelo</th><th>Sai em 30 dias</th><th>Mediana</th><th>vs. mercado</th><th>Anúncios observados</th><th>Preço mediano</th></tr></thead>
         <tbody>${tr}</tbody></table></div>
@@ -1923,7 +1933,7 @@ export function renderLiquidityHub({ rows, market, host, depositCount, builtAt }
     <div style="height:60px;"></div>`;
   return layout({
     title: "Quanto tempo demora a vender um carro em Portugal",
-    description: `Quantos anúncios de cada modelo saem do ar no primeiro mês${mkt.s30 != null ? ` (mercado: ${liqPct(mkt.s30)}%)` : ""} e ao fim de quantos dias sai metade. Medido em anúncios reais acompanhados ao longo do tempo.`,
+    description: `Quantos anúncios de cada modelo são retirados pelo vendedor no primeiro mês${mkt.s30 != null ? ` (mercado: ${liqPct(mkt.s30)}%)` : ""} e ao fim de quantos dias sai metade. Medido em anúncios reais acompanhados ao longo do tempo.`,
     canonical, body, zone: "all", nav: "precos", depositCount, index: true, host,
     jsonLd: {
       "@context": "https://schema.org",
@@ -2106,6 +2116,7 @@ const IDX_NOTE_COVERAGE_2026_09 = "Entre 28 de agosto e 2 de setembro, passámos
 const IDX_NOTE_DEDUP_2026_10 = "A partir da semana de 5 de outubro, um carro anunciado no OLX e no Standvirtual conta uma só vez nos dias até sair e na parte dos carros que saem em 30 dias. Antes contava duas vezes, e o anúncio que saía primeiro puxava a mediana para baixo: com a contagem nova, a mediana do mercado passa de cerca de 31 para cerca de 37 dias. Os números destas semanas não são diretamente comparáveis com os de setembro; o preço pedido e o número de anúncios não mudam de método.";
 const IDX_NOTE_RELIST_2026_09 = "Desde 19 de setembro, quando um carro sai do ar e volta mais tarde num anúncio novo, essa saída deixou de contar. Por isso, os dias até sair calculados depois dessa data não são diretamente comparáveis com os das semanas anteriores.";
 const IDX_NOTE_SAME_CAR_2026_12 = "A partir da semana de 28 de dezembro, só ligamos um anúncio novo a outro que já saiu do ar quando as fotografias coincidem ou, sem fotografias para comparar, quando coincidem a ficha, a quilometragem e o preço. Antes bastava uma ficha parecida, e muitos pares juntavam dois carros diferentes do mesmo modelo, o que inflacionava os dias até sair: com a regra nova, a mediana passa de cerca de 39 para cerca de 30 dias. Essa descida é de método e não do mercado; o preço pedido e o número de anúncios não mudam de método.";
+const IDX_NOTE_RAN_OUT_2026_12 = "Desde 28 de dezembro, um anúncio que acaba no fim do prazo sem ser renovado deixou de contar como saída, porque o carro continua por vender. Antes, esses anúncios punham a mediana de mais de metade dos modelos em 30 dias certos. Com a regra nova, a mediana por modelo passa de cerca de 30 para cerca de 48 dias. Essa subida é de método e não do mercado, e os dias até sair calculados depois dessa data não são diretamente comparáveis com os anteriores; o preço pedido e o número de anúncios não mudam de método.";
 export const INDEX_NOTES = {
   "2026-W36": [IDX_NOTE_COVERAGE_2026_09],
   "2026-W37": [IDX_NOTE_COVERAGE_2026_09],
@@ -2114,8 +2125,9 @@ export const INDEX_NOTES = {
   "2026-09": [IDX_NOTE_COVERAGE_2026_09, IDX_NOTE_RELIST_2026_09],
   "2026-W41": [IDX_NOTE_DEDUP_2026_10],
   "2026-10": [IDX_NOTE_DEDUP_2026_10],
-  "2026-W53": [IDX_NOTE_SAME_CAR_2026_12],
-  "2027-01": [IDX_NOTE_SAME_CAR_2026_12],
+  "2026-W53": [IDX_NOTE_SAME_CAR_2026_12, IDX_NOTE_RAN_OUT_2026_12],
+  "2027-W01": [IDX_NOTE_RAN_OUT_2026_12],
+  "2027-01": [IDX_NOTE_SAME_CAR_2026_12, IDX_NOTE_RAN_OUT_2026_12],
 };
 
 function indexNotes(key) {
@@ -2595,10 +2607,10 @@ ${importEffectBlock(imf)}
       <ul class="fc-ul">
         <li class="fc-li"><b>Os anúncios ainda à venda contam.</b> Se olhássemos só para os que já acabaram, ficávamos com os que tiveram pressa — num mercado que recebe anúncios novos todos os dias, isso encurta a conta em cerca de dez dias. Cada anúncio ainda no ar entra com os dias que já leva (é o método de Kaplan-Meier, o mesmo que se usa para não deitar fora quem ainda não teve o desfecho).</li>
         <li class="fc-li"><b>O dia que conta é o último em que o vimos vivo</b>, não o dia em que reparámos que tinha saído. Quando a recolha fica bloqueada uns dias, a varredura seguinte marca tudo de uma vez, e usar essa data acrescentaria a duração da avaria ao tempo de venda de milhares de carros.</li>
-        <li class="fc-li"><b>Um anúncio do OLX corre em ciclos de 30 dias</b>, e vê-se: há uma acumulação de saídas exatamente aí. Por isso a figura principal é a <b>percentagem que sai no primeiro mês</b> e não a mediana — a mediana cai dentro desse degrau em quase todos os modelos e acaba a descrever o ciclo do OLX.</li>
+        <li class="fc-li"><b>Um anúncio que acaba no fim do prazo não é uma venda.</b> O OLX corre em ciclos de 30 dias e, até 28 de dezembro de 2026, os anúncios que acabavam nesse dia contavam como os outros: a mediana de mais de metade dos modelos caía em 30 dias certos e descrevia o ciclo do OLX. Agora reconhecemo-los pela data de fim que o OLX dá em cada anúncio ou, quando não a temos, pela duração exata do ciclo, e o carro conta como ainda por vender. Com isto, a parte do mercado que sai no primeiro mês passa de cerca de 60% para cerca de 41%, e a mediana de cerca de 30 para cerca de 39 dias.</li>
       </ul>
       <p class="fc-p"><b>Quantos baixam o preço.</b> Entre os carros que acompanhámos até o anúncio sair do ar (anunciados nos últimos 365 dias; os anúncios repetidos do mesmo carro contam como um só), contamos a percentagem cujo último preço ficou abaixo do primeiro preço que registámos. A descida é a mediana dessa diferença, só entre os que baixaram, em percentagem do primeiro preço. É uma conta líquida: quem baixou e voltou a subir até ao preço inicial não conta como descida.</p>
-      <p class="fc-p">Um anúncio pode desaparecer por venda ou por desistência, e não distinguimos os dois: a leitura correta é <b>tempo até sair do mercado</b>. O que conseguimos afirmar é um mínimo do que não vendeu — os anúncios que reaparecem semanas depois como anúncio novo do mesmo carro, que emparelhamos pelas fotografias ou, quando não as temos dos dois lados, pela ficha, pela quilometragem e pelo preço. Até 27 de dezembro de 2026 bastava uma ficha parecida, e muitos pares juntavam dois carros diferentes do mesmo modelo: os dias até sair e as descidas de preço publicados até essa data estão, por isso, inflacionados. Uma página de tempo de venda existe a partir de <b>40 anúncios acompanhados até ao fim</b>, e cada corte dentro dela (preço, idade, distrito) precisa dos seus próprios 40.</p>
+      <p class="fc-p">Um vendedor pode retirar o anúncio por venda ou por desistência, e não distinguimos os dois: a leitura correta é <b>tempo até sair do mercado</b>. O que conseguimos afirmar é um mínimo do que não vendeu — os anúncios que reaparecem semanas depois como anúncio novo do mesmo carro, que emparelhamos pelas fotografias ou, quando não as temos dos dois lados, pela ficha, pela quilometragem e pelo preço. Até 27 de dezembro de 2026 bastava uma ficha parecida, e muitos pares juntavam dois carros diferentes do mesmo modelo: os dias até sair e as descidas de preço publicados até essa data estão, por isso, inflacionados. Uma página de tempo de venda existe a partir de <b>40 anúncios acompanhados até ao fim</b>, e cada corte dentro dela (preço, idade, distrito) precisa dos seus próprios 40.</p>
 
       <h2 class="fc-h2" id="importar">7. Importar da Alemanha</h2>
       <p class="fc-p">A conta das páginas de <a href="/pt/importar">importação</a> tem três parcelas e todas são medidas, não estimadas por regra de três: o <b>preço pedido na Alemanha</b> vem de anúncios do AutoScout24 lidos pelo nosso próprio recolhedor, ano a ano; o <b>ISV</b> é calculado anúncio a anúncio a partir do CO2, da cilindrada e do ano de cada carro alemão (nunca a partir de um carro-tipo, porque as tabelas são progressivas e a média não passa por elas); a <b>legalização</b> é uma lista de rubricas com valores de 2026, publicada como intervalo porque transporte e certificado de conformidade variam.</p>
@@ -4152,7 +4164,7 @@ export function renderVenderPage({ guides = "", rec, slug, market, pageYears = [
   const speedRows = [["30", f.s30], ["60", f.s60], ["90", f.s90]].filter(([, v]) => v != null)
     .map(([d, v]) => `<tr><td>${d} dias</td><td><b>${liqPct(v)} em cada 100</b></td><td class="mut">${liqPct(1 - v)} ainda à venda</td></tr>`).join("");
   const speedLead = f.days != null
-    ? `Metade dos ${B} ${M} que saem do ar sai em <b>${f.days} dias</b>.`
+    ? `Metade dos ${B} ${M} deixa de estar à venda em <b>${f.days} dias</b>.`
     : "";
   const speedMkt = f.s30 != null
     ? ` No primeiro mês saem <b>${liqPct(f.s30)} em cada 100</b>${
@@ -4208,7 +4220,7 @@ export function renderVenderPage({ guides = "", rec, slug, market, pageYears = [
       <h2 class="fc-h2">Em quantos dias vende</h2>
       <p class="fc-p">${speedLead}${speedMkt} ${speedAdvice}</p>
       ${speedRows ? `<div class="fc-scroll"><table class="fc-tbl"><thead><tr><th>Ao fim de</th><th>Já saíram</th><th>Ainda à venda</th></tr></thead><tbody>${speedRows}</tbody></table></div>` : ""}
-      <p class="fc-p mut" style="font-size:13.5px;">Um anúncio do OLX corre em ciclos de 30 dias; contamos como saída o último ciclo em que o vimos no ar, e a conta inclui os que ainda estão à venda, que é o que a impede de ficar curta.${hasLiquidity ? ` Detalhe por preço, idade e distrito: <a href="/pt/liquidez/${slug}">tempo de venda do ${B} ${M}</a>.` : ""}</p>
+      <p class="fc-p mut" style="font-size:13.5px;">Um anúncio do OLX corre em ciclos de 30 dias; se acaba no fim do prazo sem ser renovado, contamos o carro como ainda por vender. A conta inclui também os que continuam no ar, que é o que a impede de ficar curta.${hasLiquidity ? ` Detalhe por preço, idade e distrito: <a href="/pt/liquidez/${slug}">tempo de venda do ${B} ${M}</a>.` : ""}</p>
       ${cutBlock}
       ${standBlock}
       ${dtBlock}
@@ -4228,7 +4240,7 @@ export function renderVenderPage({ guides = "", rec, slug, market, pageYears = [
     [`Quanto pedir por um ${rec.b} ${rec.m} usado?`,
      `A mediana pedida nos ${rec.n} anúncios ativos do OLX e do Standvirtual é ${FM}; metade dos anúncios pede entre ${FL} e ${FH}. O ano concreto muda o número: a tabela desta página tem a mediana de cada ano.`],
     ...(f.days != null ? [[`Em quantos dias se vende um ${rec.b} ${rec.m}?`,
-     `Metade dos ${rec.b} ${rec.m} que saem do ar sai em ${f.days} dias${f.s30 != null ? `; no primeiro mês saem ${liqPct(f.s30)} em cada 100` : ""}. Medido em anúncios reais acompanhados até saírem.`]] : []),
+     `Metade dos ${rec.b} ${rec.m} deixa de estar à venda em ${f.days} dias${f.s30 != null ? `; no primeiro mês saem ${liqPct(f.s30)} em cada 100` : ""}. Medido em anúncios reais acompanhados até o vendedor os retirar; os que só chegaram ao fim do prazo contam como carros por vender.`]] : []),
     ...(f.days != null && f.s90 != null ? [[`Vale mais a pena vender o ${rec.b} ${rec.m} a um stand?`,
      `Depende do que valem para ti ${f.days} dias. É essa a mediana até um ${rec.b} ${rec.m} sair do ar, e ao fim de três meses ${liqPct(1 - f.s90)} em cada 100 continuam à venda${f.cu != null ? `; ${liqPct(f.cu)} em cada 100 baixaram o preço pelo caminho` : ""}. Quanto paga um stand não medimos — a proposta não é pública — mas a diferença entre ela e os preços desta página é o que custa esperar.`]] : []),
     ...(f.cu != null ? [[`Vale a pena baixar o preço de um ${rec.b} ${rec.m}?`,
@@ -4274,7 +4286,7 @@ export function renderVenderHub({ rows, market, host, depositCount, builtAt }) {
     <section class="section fc-wrap" style="padding-top:16px;">
       <h1 class="fc-h1">Vender carro usado em Portugal: quanto pedir por modelo</h1>
       <p class="fc-p">Para cada modelo com amostra suficiente no OLX e no Standvirtual: o que os outros vendedores estão a pedir, em quantos dias os anúncios saem e quantos acabam por baixar o preço. É a referência contra a qual o teu anúncio vai ser comparado — e a que usas para ler uma proposta de compra.</p>
-      ${mkt.s30 != null ? `<p class="fc-p">No conjunto do mercado saem <b>${liqPct(mkt.s30)} em cada 100</b> anúncios no primeiro mês${mkt.md != null ? `, com mediana de <b>${mkt.md} dias</b>` : ""}${mkt.cu != null ? `, e <b>${liqPct(mkt.cu)} em cada 100</b> baixam o preço antes de sair${mkt.cp != null ? ` (em mediana ${liqPct(mkt.cp)}%)` : ""}` : ""}.</p>` : ""}
+      ${mkt.s30 != null ? `<p class="fc-p">No conjunto do mercado, os vendedores retiram <b>${liqPct(mkt.s30)} em cada 100</b> anúncios no primeiro mês${mkt.md != null ? `, com mediana de <b>${mkt.md} dias</b>` : ""}${mkt.cu != null ? `, e <b>${liqPct(mkt.cu)} em cada 100</b> baixam o preço antes de sair${mkt.cp != null ? ` (em mediana ${liqPct(mkt.cp)}%)` : ""}` : ""}.</p>` : ""}
       <div class="fc-scroll"><table class="fc-tbl">
         <thead><tr><th>Modelo</th><th>Mediana pedida</th><th>Metade pede entre</th><th>Sai em 30 dias</th><th>Baixam o preço</th><th>Anúncios</th></tr></thead>
         <tbody>${tr}</tbody></table></div>

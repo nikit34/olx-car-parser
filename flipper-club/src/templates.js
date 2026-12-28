@@ -1066,9 +1066,9 @@ export function priceFork({ name, slug, year = null, n, fl, fh, lq = null,
     : null;
   let speed = "";
   if (band && band.s30 != null)
-    speed = `Entre os que têm ${escapeHtml(band.lbl.toLowerCase())}, <b>${pct(band.s30)} em cada 100</b> saem do OLX no primeiro mês.`;
+    speed = `Entre os que têm ${escapeHtml(band.lbl.toLowerCase())}, <b>${pct(band.s30)} em cada 100</b> são retirados pelo vendedor no primeiro mês.`;
   else if (lq && lq.s30 != null)
-    speed = `<b>${pct(lq.s30)} em cada 100</b> anúncios deste modelo saem do OLX no primeiro mês${lq.md != null ? `, metade em ${lq.md} dias` : ""}.`;
+    speed = `<b>${pct(lq.s30)} em cada 100</b> anúncios deste modelo são retirados pelo vendedor no primeiro mês${lq.md != null ? `, metade em ${lq.md} dias` : ""}.`;
   else if (sellDays != null)
     speed = `Um ${name} sai do OLX em <b>~${sellDays} dias</b>.`;
 
@@ -2464,7 +2464,7 @@ export function renderModelPage({ guides = "", rec, slug, liveDeals, siblings, h
   // 5/6. Sell-speed + trust box
   const lqRec = (rec.lq && rec.lq.s30 != null) ? rec.lq : null;
   const sellLine = lqRec
-    ? `<p style="font-size:14px;color:#3A3F47;margin:0 0 14px;"><b>${Math.round(lqRec.s30 * 100)} em cada 100</b> anúncios deste modelo saem do OLX no primeiro mês${lqRec.md != null ? `, com uma mediana de <b>${lqRec.md} dias</b>` : ""} (${fmtNum(lqRec.n)} anúncios acompanhados).</p>`
+    ? `<p style="font-size:14px;color:#3A3F47;margin:0 0 14px;"><b>${Math.round(lqRec.s30 * 100)} em cada 100</b> anúncios deste modelo são retirados pelo vendedor no primeiro mês${lqRec.md != null ? `, com uma mediana de <b>${lqRec.md} dias</b>` : ""} (${fmtNum(lqRec.n)} anúncios acompanhados).</p>`
     : rec.sd != null
       ? `<p style="font-size:14px;color:#3A3F47;margin:0 0 14px;">Carros deste modelo vendem, em mediana, em <b>~${rec.sd} dias</b> no OLX (amostra de ${rec.sn} vendas).</p>` : "";
   const trust = `
@@ -2582,7 +2582,7 @@ export function renderModelPage({ guides = "", rec, slug, liveDeals, siblings, h
   if (lqRec) {
     faqEntries.push(faq(
       `Quanto tempo demora a vender um ${rec.b} ${rec.m} em Portugal?`,
-      `${Math.round(lqRec.s30 * 100)} em cada 100 anúncios de ${rec.b} ${rec.m} saem do OLX no primeiro mês${lqRec.md != null ? `, com uma mediana de ${lqRec.md} dias` : ""}, medido em ${lqRec.n} anúncios acompanhados até ao fim. Sair do OLX não prova a venda: um anúncio corre em ciclos de 30 dias e pode expirar sem ter vendido.`,
+      `${Math.round(lqRec.s30 * 100)} em cada 100 anúncios de ${rec.b} ${rec.m} são retirados pelo vendedor no primeiro mês${lqRec.md != null ? `, com uma mediana de ${lqRec.md} dias` : ""}, medido em ${lqRec.n} anúncios acompanhados até ao fim. Um anúncio que acaba no fim do prazo sem ser renovado conta como carro por vender, e retirar o anúncio também não prova a venda.`,
     ));
   } else if (rec.sd != null && rec.sn != null) {
     faqEntries.push(faq(
@@ -3026,7 +3026,7 @@ export function avaliarHub({ models, market, stats, builtAt, norms = null, acc =
       </ul>
 
       ${mk.s30 != null ? `<h2 class="fc-h2">Vais vender? Quanto pedir e quanto tempo demora</h2>
-      <p class="fc-p">No conjunto do mercado saem <b>${pct(mk.s30)} em cada 100</b> anúncios no primeiro mês${mk.md != null ? `, com mediana de <b>${mk.md} dias</b>` : ""}${mk.cu != null ? `; <b>${pct(mk.cu)} em cada 100</b> baixam o preço antes de sair${mk.cp != null ? `, em mediana ${pct(mk.cp)}%` : ""}` : ""}. Começar perto da mediana do teu ano evita a descida. <a href="/pt/vender">Quanto pedir, modelo a modelo</a> · <a href="/pt/liquidez">tempo de venda por modelo</a>.</p>` : ""}
+      <p class="fc-p">No conjunto do mercado, os vendedores retiram <b>${pct(mk.s30)} em cada 100</b> anúncios no primeiro mês${mk.md != null ? `, com mediana de <b>${mk.md} dias</b>` : ""}${mk.cu != null ? `; <b>${pct(mk.cu)} em cada 100</b> baixam o preço antes de sair${mk.cp != null ? `, em mediana ${pct(mk.cp)}%` : ""}` : ""}. Começar perto da mediana do teu ano evita a descida. <a href="/pt/vender">Quanto pedir, modelo a modelo</a> · <a href="/pt/liquidez">tempo de venda por modelo</a>.</p>` : ""}
 
       ${negotiationSection(norms)}
       ${publishedErrorSection(acc)}

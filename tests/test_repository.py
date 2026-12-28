@@ -756,6 +756,29 @@ class TestGetDataFrames:
         assert df.iloc[0]["brand"] == "Volkswagen"
         assert df.iloc[0]["price_eur"] == 11000
 
+    def test_an_ad_that_ran_out_is_told_apart_and_the_table_keeps_sold(
+        self, db_session, sample_listing_data,
+    ):
+        start = _utcnow() - timedelta(days=60)
+        for name, lived, until in (("ran", 34, 34), ("taken", 20, 34), ("old", 30, None)):
+            row = upsert_listing(db_session, {
+                **sample_listing_data, "olx_id": name, "url": f"https://olx.pt/{name}",
+                "source": "olx", "posted_at": start,
+                "valid_until": start + timedelta(days=until) if until else None,
+            })
+            row.first_seen_at = start
+            row.last_scraped_at = start + timedelta(days=lived, hours=-4)
+            row.deactivated_at = start + timedelta(days=lived, hours=2)
+            row.is_active = False
+            row.deactivation_reason = "sold"
+        db_session.commit()
+
+        df = get_listings_df(db_session).set_index("olx_id")
+        assert df.loc["ran", "deactivation_reason"] == "ran_out"
+        assert df.loc["taken", "deactivation_reason"] == "sold"
+        assert df.loc["old", "deactivation_reason"] == "ran_out"
+        assert {r for (r,) in db_session.query(Listing.deactivation_reason)} == {"sold"}
+
     def test_get_unmatched_df_empty(self, db_session):
         df = get_unmatched_df(db_session)
         assert df.empty

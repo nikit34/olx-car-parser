@@ -51,7 +51,7 @@ const SRC = {
 
 function marketLine(mk) {
   if (!mk || mk.s30 == null) return "";
-  return `No conjunto do mercado de particulares que acompanhamos, <b>${pct(mk.s30)} em cada 100</b> anúncios saem do ar no primeiro mês${mk.md != null ? `, com mediana de <b>${mk.md} dias</b>` : ""}${mk.cu != null ? `, e <b>${pct(mk.cu)} em cada 100</b> vendedores baixam o preço antes de o anúncio sair do ar${mk.cp != null ? `, em mediana ${pct(mk.cp)}%` : ""}` : ""}.`;
+  return `No conjunto do mercado de particulares que acompanhamos, <b>${pct(mk.s30)} em cada 100</b> anúncios são retirados pelo vendedor no primeiro mês${mk.md != null ? `, com mediana de <b>${mk.md} dias</b>` : ""}${mk.cu != null ? `, e <b>${pct(mk.cu)} em cada 100</b> vendedores baixam o preço antes de o anúncio sair do ar${mk.cp != null ? `, em mediana ${pct(mk.cp)}%` : ""}` : ""}.`;
 }
 
 function slowestTable(models) {
@@ -595,7 +595,7 @@ Anexos: [lista dos documentos que juntas]</div>
         <li class="fc-li"><b>Quantos baixam o preço.</b> ${marketLine(market) || "A percentagem de anúncios com descida de preço está em cada página de modelo."} A descida mediana é a folga que faz sentido deixar entre o preço que pedes e o que aceitas.</li>
       </ul>
       <h2 class="fc-h2">Quanto tempo demora</h2>
-      <p class="fc-p">Um anúncio do OLX corre em ciclos de 30 dias e muitos desaparecem exatamente aí; contamos como saída o último ciclo em que vimos o anúncio no ar. Os modelos que saem mais depressa, entre os que acompanhamos com amostra grande:</p>
+      <p class="fc-p">Um anúncio do OLX corre em ciclos de 30 dias e muitos acabam aí sem serem renovados; esses contam como carros ainda por vender. Os modelos que saem mais depressa, entre os que acompanhamos com amostra grande:</p>
       ${fastestTable(models)}
       <p class="fc-p">A lista completa, com a percentagem que sai em 30, 60 e 90 dias por modelo, está em <a href="/pt/liquidez">tempo de venda por modelo</a>; a página do teu modelo em <a href="/pt/vender">vender</a> junta o preço a pedir, os dias e o pedido de propostas.</p>
       <h2 class="fc-h2">Há uma melhor altura do ano?</h2>
@@ -605,7 +605,7 @@ Anexos: [lista dos documentos que juntas]</div>
       ["Quantos vendedores baixam o preço?", mk => (mk && mk.cu != null)
         ? `No mercado de particulares que acompanhamos, ${pct(mk.cu)} em cada 100 anúncios baixam o preço antes de sair do ar${mk.cp != null ? `, em mediana ${pct(mk.cp)}% face ao primeiro preço registado` : ""}. Por modelo o valor varia e está em cada página de vender.`
         : "Depende do modelo: a percentagem de anúncios com descida de preço e a descida mediana estão em cada página de vender."],
-      ["Em quantos dias se vende um carro usado em Portugal?", "A mediana do mercado anda perto de um mês, com grandes diferenças entre modelos: os pequenos citadinos populares saem em duas semanas, os carros caros e os menos comuns esperam dois ciclos ou mais."],
+      ["Em quantos dias se vende um carro usado em Portugal?", mk => `${(mk && mk.md != null) ? `A mediana do mercado é de ${mk.md} dias` : "A mediana do mercado passa de um mês"}, com grandes diferenças entre modelos: os pequenos citadinos populares saem em duas ou três semanas, os carros caros e os menos comuns esperam perto de dois meses.`],
     ],
     sources: [],
   },

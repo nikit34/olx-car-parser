@@ -99,6 +99,7 @@ def _db_worker(db_queue: Queue, result: dict):
             "seller_type": raw.seller_type, "description": raw.description,
             "source": getattr(raw, "source", "olx"),
             "posted_at": getattr(raw, "_posted_at", None),
+            "valid_until": getattr(raw, "valid_until", None),
             # Seller-profile pointer (resolved to seller_uuid asynchronously
             # by scripts/backfill_sellers.py). seller_uuid is intentionally
             # omitted here — it requires the profile-page fetch.

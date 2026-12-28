@@ -23,13 +23,15 @@ the listings that already ended — wrong, and all three are fixed here:
    still up — which is the honest lower edge of the interval it died in.
 
 3. **The 30-day wall.** An OLX ad runs in 30-day cycles, and the duration
-   histogram has a hard spike at exactly 30 days on both sources. A listing that
-   ends there may have sold or may simply have run out, and we cannot tell the
-   two apart. So the median is a poor summary (it lands inside that spike for
-   most models) and the headline figure is ``s30`` — the share gone by day 30 —
-   which is what actually separates a Clio (0.70) from a Mini Cooper (0.40).
+   histogram has a hard spike at exactly 30 days on both sources. Until
+   2026-12-28 those endings counted as sales, which put the median of 58% of
+   models on day 30 and the share gone by then at 0.60. An ad that ran out is
+   now told apart (``analytics.ad_expiry``) and censored on its last day: the
+   car was still for sale when we stopped seeing it. On that day the market
+   read 0.41, and the new figures ranked models by how fast later ads went
+   better than the old ones at every cutoff tried.
 
-What we can say about "sold" versus "gave up" is bounded, not guessed: ``rb`` is
+What we can say about "sold" versus "withdrawn" is bounded, not guessed: ``rb`` is
 the share of ended listings that reappeared later as a NEW listing of the same
 car (``relist_events``). Those definitely did not sell. It is a floor, not a
 rate — a relist is only counted when the matcher finds it, and a listing that
@@ -54,6 +56,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from src.analytics.ad_expiry import not_sold
 from src.analytics.model_pages import slugify
 
 MIN_EVENTS = 40
@@ -134,7 +137,11 @@ def _gone_by(times: np.ndarray, surv: np.ndarray, day: float,
 
 
 def _curve_stats(sub: pd.DataFrame) -> dict | None:
-    """Median, quartiles and the horizon shares for one group of listings."""
+    """Median, quartiles and the horizon shares for one group of listings.
+
+    ``cn`` counts every car not seen to leave, ``xn`` those of them whose ad ran
+    out, so the ones still listed are the difference.
+    """
     events = sub["_event"].to_numpy(dtype=bool)
     if int(events.sum()) < 1:
         return None
@@ -142,6 +149,9 @@ def _curve_stats(sub: pd.DataFrame) -> dict | None:
     times, surv = survival(durations, events)
     horizon = float(durations.max()) if len(durations) else 0.0
     out: dict = {"n": int(events.sum()), "cn": int((~events).sum())}
+    expired = int(sub["_ran_out"].sum())
+    if expired:
+        out["xn"] = expired
     md = _quantile(times, surv, 0.5)
     if md is not None:
         out["md"] = int(round(md))
@@ -232,7 +242,9 @@ def _discount_stats(ended: pd.DataFrame) -> dict:
 
 
 def prepare(listings: pd.DataFrame, now: pd.Timestamp | None = None) -> pd.DataFrame:
-    """Listings with ``_dur`` (days on the market) and ``_event`` (it ended).
+    """Listings with ``_dur`` (days on the market), ``_gone`` (it ended),
+    ``_ran_out`` (it ended with its run) and ``_event`` (the seller took it down,
+    the closest thing to a sale).
 
     The clock starts at ``first_seen_at`` (the date OLX shows the ad as posted
     or last refreshed) and stops at the last cycle that saw it alive. Rows older
@@ -257,7 +269,9 @@ def prepare(listings: pd.DataFrame, now: pd.Timestamp | None = None) -> pd.DataF
     active = df["is_active"] == True  # noqa: E712
     end = seen.fillna(gone)
     end = end.where(~active, seen.fillna(now))
-    df["_event"] = ~active
+    df["_gone"] = ~active
+    df["_ran_out"] = not_sold(df)
+    df["_event"] = ~active & ~df["_ran_out"]
     df["_dur"] = (end - start).dt.total_seconds() / 86400.0
     df = df[df["_dur"].notna() & (df["_dur"] >= 0) & (df["_dur"] <= MAX_DAYS)]
     df = df[start.reindex(df.index) >= now - pd.Timedelta(days=WINDOW_DAYS)]
@@ -345,7 +359,8 @@ def chain_relists(listings: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
     roots = df[df["olx_id"] == df["_root"]].copy()
     size = df.groupby("_root", sort=False).size()
     roots["_hops"] = roots["_root"].map(size).fillna(1).astype(int)
-    for col in ("last_scraped_at", "deactivated_at", "is_active", "price_eur"):
+    for col in ("last_scraped_at", "deactivated_at", "is_active", "deactivation_reason",
+                "price_eur"):
         if col in roots.columns and col in last.columns:
             roots[col] = roots["_root"].map(last[col])
     roots["olx_id"] = roots["_root"].map(last["olx_id"])
@@ -394,9 +409,8 @@ def build_liquidity(
         back = df["_hops"] > 1
     else:
         back = came_back
-    df["_gone"] = df["_event"]
     if came_back is not None:
-        df["_event"] = df["_gone"] & ~came_back
+        df["_event"] = df["_event"] & ~came_back
 
     market = _curve_stats(df)
     if market:

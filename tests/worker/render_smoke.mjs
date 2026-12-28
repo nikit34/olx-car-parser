@@ -436,9 +436,21 @@ check("every liquidity page renders without throwing", () => {
     assertPage(html, { indexable: true, canonical: `https://${HOST}/pt/liquidez/${s2}`, label: `liquidez/${s2}` });
     assert(html.includes("<svg"), `${s2}: liquidity page has no curve`);
     assert(html.includes("Sair do ar não é o mesmo que vender"), `${s2}: drops the expiry caveat`);
-    assert(/\d+ em cada 100 desaparecem no primeiro mês/.test(html), `${s2}: no headline share`);
+    assert(/\d+ em cada 100 são retirados no primeiro mês/.test(html), `${s2}: no headline share`);
     assert(html.includes('"@type": "FAQPage"') || html.includes('"@type":"FAQPage"'), `${s2}: no FAQ block`);
   }
+});
+
+check("an ad that ran out is neither gone nor still listed on the liquidity page", () => {
+  const s2 = Object.keys(models).find(k => liquidityOk(models[k]) && models[k].lq.cn > 50);
+  const rec = { ...models[s2], lq: { ...models[s2].lq, cn: 1234, xn: 1000 } };
+  const html = renderLiquidityPage({ rec, slug: s2, market, host: HOST, depositCount: 0, builtAt });
+  const json = liquidityJson(rec, s2, { host: HOST, builtAt });
+  assert(json.sample_still_listed === 234 && json.sample_expired === 1000,
+    `counts are ${json.sample_still_listed} listed and ${json.sample_expired} expired`);
+  assert(html.includes("234 que ainda lá estão"), "the page counts expired ads as still listed");
+  assert(/1.?000 que acabaram no fim do prazo/.test(html), "the page hides the expired ads");
+  assert(!/1.?234/.test(html), "the page still prints the two counts as one");
 });
 
 check("the liquidity page never claims a sale it cannot see", () => {
