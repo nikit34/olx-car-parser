@@ -344,6 +344,42 @@ class TestInventory:
         assert row["segment"] == "Carrinha" and row["co2_g_km"] == 118
         assert result.adverts_read == 1
 
+    @staticmethod
+    def _wave(tmp_path, code, searches):
+        """Forty models due at once, and a pass of forty requests to walk them."""
+        state = _state(tmp_path, code, discovered={"volkswagen": {
+            "at": crawl._iso(NOW), "label": "Volkswagen",
+            "models": [{"label": f"M{i}", "slug": f"m{i}", "model_id": i} for i in range(40)]}})
+        result = crawl.CountryResult(code=code, source=country(code).source)
+        crawl.probe_inventory(FakeClient(searches=searches), _cfg(), state, country(code),
+                              object(), now=NOW, result=result, budget_ceiling=40)
+        return result
+
+    def test_adverts_leave_half_of_the_pass_to_model_pages(self, tmp_path, repo_spy):
+        """At ten adverts a page these forty requests used to reach four models,
+        and the ones left out expired before their turn."""
+        result = self._wave(tmp_path, "FR", {
+            ("volkswagen", f"m{i}", None, 1): (
+                [_listing(f"{i}-{car}", model=f"M{i}") for car in range(10)],
+                {"results": 10, "pages": 1}) for i in range(40)})
+        assert (result.models_probed, result.enrich_requests) == (20, 20)
+        assert sum(map(len, repo_spy["upsert"])) == 200, "every car is stored either way"
+
+    def test_the_body_filter_is_not_held_to_half(self, tmp_path, repo_spy):
+        """Germany asks once per body, not once per car, so its models come round
+        in time as they are and half of the pass would only cost it bodies."""
+        bodies = ["bt_kombi", "bt_limousine", "bt_cabrio"]
+        searches = {}
+        for i in range(40):
+            cars = [_de_listing(f"{i}-{body}") for body in bodies]
+            searches[("volkswagen", f"m{i}", None, 1)] = (
+                cars, {"results": 3, "pages": 1, "body_types": bodies})
+            for car, body in zip(cars, bodies):
+                searches[("volkswagen", f"m{i}", None, 1, body)] = (
+                    [car], {"results": 1, "pages": 1})
+        result = self._wave(tmp_path, "DE", searches)
+        assert (result.models_probed, result.bodies_labelled) == (10, 30)
+
     def test_a_fresh_probe_is_skipped(self, tmp_path, repo_spy):
         client = FakeClient()
         at = crawl._iso(NOW - timedelta(days=3))

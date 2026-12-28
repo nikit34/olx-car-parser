@@ -46,11 +46,12 @@ budget:
    Two things keep this from eating the pass. A car is deepened once: the body
    already in the database says the advert has been read, and a cell that comes
    round again costs nothing for the cars it already knows. And the deepening
-   may spend at most ``enrich_share`` of the country's budget, so the harvest
-   keeps the rest and a cell still comes round inside ``expire_after_days`` —
-   without that cap a cell of twenty cars costs twenty-one requests instead of
-   one, and the corpus starts retiring rows faster than the crawl re-reads
-   them. ``--no-adverts`` skips the deepening entirely.
+   may spend at most ``enrich_share`` of the country's budget, and adverts at
+   most half of the inventory pass, so the harvest keeps the rest and a model
+   or a cell still comes round inside ``expire_after_days`` — without that cap
+   a cell of twenty cars costs twenty-one requests instead of one, and the
+   corpus starts retiring rows faster than the crawl re-reads them.
+   ``--no-adverts`` skips the deepening entirely.
 
 Discovery, inventory and the cells the harvest read live in a JSON state file,
 so a run that is killed or runs out of budget loses at most one make of work.
@@ -531,10 +532,16 @@ def probe_inventory(client, cfg: MarketConfig, state: CrawlState, cty: Country, 
     Capped, a wave takes a few days to work through and the harvest keeps its
     share of every one of them, which is the difference between a corpus that
     deepens and one that only ever holds the twenty cars a probe brings back.
+
+    Adverts get at most half of it. At twenty a page one model cost twenty-one
+    requests, a night walked eighteen models of two thousand, and the small
+    ones, which nothing else reads, expired before their turn.
     """
     cstate = state.country(cty.code)
     ceiling = _ceiling(client, ceiling)
     budget_ceiling = _ceiling(client, budget_ceiling)
+    if adverts_allowed(cty.as24_tld):
+        ceiling = min(ceiling, budget_ceiling // 2)
     opening = client.spent
     try:
         _probe_models(client, cfg, state, cty, session, cstate=cstate, now=now,
