@@ -568,7 +568,6 @@ export function corpusStats(models, builtAt) {
     priceMed: med(recs.map(r => r.fm)),
     kmMed: med(recs.map(r => r.kmm)),
     sellMed: med(recs.map(r => r.sd)),
-    goneMed: med(recs.map(r => (r.lq && r.lq.s30 != null) ? r.lq.s30 : null)),
     // Spread = interquartile width as a share of the median. A wide spread means
     // condition/spec/history decide the price more than the badge does.
     spreadMed: med(recs.map(r => (r.fm > 0 && r.fl != null && r.fh != null)
@@ -597,8 +596,9 @@ export function corpusStats(models, builtAt) {
 //
 // Every rule states a consequence for the reader, because a number without a
 // consequence is still boilerplate — just boilerplate with a variable in it.
-export function modelInsights(rec, stats) {
+export function modelInsights(rec, stats, market) {
   const out = [];
+  const whole = market || {};
   const pct = x => Math.round(Math.abs(x) * 100);
   const B = escapeHtml(rec.b), M = escapeHtml(rec.m);
 
@@ -617,8 +617,8 @@ export function modelInsights(rec, stats) {
   }
 
   // 2. Time to sell — the seller's question, and the buyer's leverage.
-  if (rec.lq && rec.lq.s30 != null && stats.goneMed) {
-    const mine = rec.lq.s30, mkt = stats.goneMed;
+  if (rec.lq && rec.lq.s30 != null && whole.s30) {
+    const mine = rec.lq.s30, mkt = whole.s30;
     const tail = `${pct(mine)} em cada 100 são retirados pelo vendedor no primeiro mês (mercado: ${pct(mkt)}), em ${fmtNum(rec.lq.n)} anúncios acompanhados`;
     if (mine >= mkt * 1.12) {
       out.push(`Sai depressa: <b>${tail}</b>. A anunciar, tens pouca pressão para descer o preço; a comprar, os bons exemplares desaparecem em dias.`);
@@ -627,8 +627,8 @@ export function modelInsights(rec, stats) {
     } else {
       out.push(`Tempo até sair em linha com o mercado: <b>${tail}</b>.`);
     }
-  } else if (rec.sd != null && rec.sn != null && stats.sellMed) {
-    const d = rec.sd, mkt = stats.sellMed;
+  } else if (rec.sd != null && rec.sn != null && whole.md) {
+    const d = rec.sd, mkt = whole.md;
     if (d <= mkt * 0.75) {
       out.push(`Vende rápido: mediana de <b>${d} dias</b> à venda (mercado: ${mkt} dias), em ${rec.sn} vendas observadas. A anunciar, tens pouca pressão para descer o preço; a comprar, os bons exemplares desaparecem em dias.`);
     } else if (d >= mkt * 1.25) {
@@ -2241,7 +2241,7 @@ export function renderMarketIndex({ snapshot, history, host, depositCount, isArc
         <div class="fc-stat"><div class="k">PREÇO MEDIANO</div><div class="v">${fmtEur(snapshot.priceMed)}</div>${delta(snapshot.priceMed, prev && prev.priceMed)}</div>
         <div class="fc-stat"><div class="k">ANÚNCIOS ATIVOS</div><div class="v">${fmtNum(snapshot.listings)}</div>${delta(snapshot.listings, prev && prev.listings)}</div>
         <div class="fc-stat"><div class="k">MODELOS COBERTOS</div><div class="v">${snapshot.models}</div><div class="s">com amostra suficiente</div></div>
-        <div class="fc-stat"><div class="k">DIAS ATÉ SAIR</div><div class="v">${snapshot.sellMed != null ? snapshot.sellMed : "—"}</div><div class="s">mediana; não é tempo de venda</div></div>
+        <div class="fc-stat"><div class="k">DIAS ATÉ SAIR</div><div class="v">${snapshot.sellMed != null ? snapshot.sellMed : "—"}</div><div class="s">mediana por modelo; não é tempo de venda</div></div>
         <div class="fc-stat"><div class="k">KM MEDIANO</div><div class="v">${snapshot.kmMed != null ? fmtNum(snapshot.kmMed) : "—"}</div><div class="s">à venda</div></div>
         <div class="fc-stat"><div class="k">DESVALORIZAÇÃO</div><div class="v">${snapshot.depMed != null ? Math.round(snapshot.depMed * 100) + "%" : "—"}</div><div class="s">por ano de idade</div></div>
       </div>
@@ -2336,7 +2336,7 @@ export function renderMarketMonth({ cut, months = [], host, depositCount }) {
         <div class="fc-stat"><div class="k">PREÇO MEDIANO</div><div class="v">${fmtEur(cut.priceMed)}</div>${delta(cut.priceMed, prev && prev.priceMed) || `<div class="s">cada modelo conta uma vez</div>`}</div>
         <div class="fc-stat"><div class="k">ANÚNCIOS ATIVOS</div><div class="v">${fmtNum(cut.listings)}</div>${delta(cut.listings, prev && prev.listings) || `<div class="s">mediana das semanas</div>`}</div>
         <div class="fc-stat"><div class="k">MODELOS COBERTOS</div><div class="v">${cut.models != null ? cut.models : "—"}</div><div class="s">com amostra suficiente</div></div>
-        <div class="fc-stat"><div class="k">DIAS ATÉ SAIR</div><div class="v">${cut.sellMed != null ? cut.sellMed : "—"}</div><div class="s">mediana; não é tempo de venda</div></div>
+        <div class="fc-stat"><div class="k">DIAS ATÉ SAIR</div><div class="v">${cut.sellMed != null ? cut.sellMed : "—"}</div><div class="s">mediana por modelo; não é tempo de venda</div></div>
         <div class="fc-stat"><div class="k">KM MEDIANO</div><div class="v">${cut.kmMed != null ? fmtNum(cut.kmMed) : "—"}</div><div class="s">à venda</div></div>
         <div class="fc-stat"><div class="k">DESVALORIZAÇÃO</div><div class="v">${cut.depMed != null ? Math.round(cut.depMed * 100) + "%" : "—"}</div><div class="s">por ano de idade</div></div>
       </div>

@@ -219,7 +219,7 @@ check("model page renders with its new blocks", () => {
   const rec = models[deep];
   const html = renderModelPage({
     rec, slug: deep, liveDeals: [], siblings: [], host: HOST, depositCount: 0, builtAt,
-    insights: modelInsights(rec, stats),
+    insights: modelInsights(rec, stats, market),
     yearPages: yearPageYears(rec),
     competitors: [{ slug: "opel-astra", b: "Opel", m: "Astra", fm: 7000 }],
     comparisons: [{ href: `${deep}-vs-opel-astra`, m: "Opel Astra" }],
@@ -259,7 +259,7 @@ check("alternatives are labelled for what they actually are", () => {
   const rec = models[deep];
   const base = {
     rec, slug: deep, liveDeals: [], siblings: [], host: HOST, depositCount: 0, builtAt,
-    insights: modelInsights(rec, stats), yearPages: yearPageYears(rec), comparisons: [],
+    insights: modelInsights(rec, stats, market), yearPages: yearPageYears(rec), comparisons: [],
   };
   const seg = renderModelPage({
     ...base, competitorKind: "segment",
@@ -283,11 +283,31 @@ check("alternatives are labelled for what they actually are", () => {
 
 check("model insights differ between models", () => {
   const top = slugs.slice().sort((x, y) => models[y].n - models[x].n).slice(0, 30);
-  const texts = top.map(s => modelInsights(models[s], stats).join(" "));
+  const texts = top.map(s => modelInsights(models[s], stats, market).join(" "));
   const unique = new Set(texts);
   assert(unique.size >= top.length * 0.8,
     `insight text repeats: ${unique.size} distinct of ${top.length} — the block is boilerplate again`);
   assert(texts.every(t => t.length > 40), "some models produced no insights at all");
+});
+
+check("the price page and the sell-speed page quote one market and reach one verdict", () => {
+  assert(market && market.s30, "models.json carries no whole-market share");
+  const pairs = [["Sai depressa:", "Sai mais depressa do que a média do mercado"],
+                 ["Demora a sair:", "Sai mais devagar do que a média do mercado"],
+                 ["Tempo até sair em linha com o mercado:", "É o ritmo médio deste mercado"]];
+  const shown = `(mercado: ${Math.round(market.s30 * 100)})`;
+  const timed = slugs.filter(s => models[s].lq && models[s].lq.s30 != null);
+  assert(timed.length > 50, `only ${timed.length} models have a sell-speed curve to compare`);
+  for (const s of timed) {
+    const said = modelInsights(models[s], stats, market).join(" ");
+    const page = renderLiquidityPage({ rec: models[s], slug: s, market, host: HOST, depositCount: 0, builtAt });
+    assert(said.includes(shown), `${s}: the price page does not quote the market as ${shown}`);
+    const verdict = pairs.findIndex(([price]) => said.includes(price));
+    assert(verdict >= 0, `${s}: the price page gives no verdict on speed`);
+    assert(page.includes(pairs[verdict][1]), `${s}: the two pages disagree on how fast it leaves`);
+  }
+  assert(!modelInsights(models[timed[0]], stats, null).join(" ").includes("mercado: "),
+    "a market share is quoted although none was measured");
 });
 
 check("year page renders", () => {

@@ -770,7 +770,7 @@ async function handleModelPage(request, env, url) {
   return publicHtml(renderModelPage({
     guides: guideBlock("preco"),
     rec, slug, liveDeals, siblings, host: url.host, depositCount: null, builtAt,
-    insights: modelInsights(rec, stats),
+    insights: modelInsights(rec, stats, mdoc.lqm),
     yearPages: publishedYearPages(models, slug, rec, builtAt),
     competitors, competitorKind, comparisons,
     // Fuel/district cuts, tagged with their kind so the page can label them.

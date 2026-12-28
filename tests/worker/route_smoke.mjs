@@ -225,6 +225,15 @@ await check("model, year and JSON routes answer", async () => {
   assert(j.collected_until, "JSON has no collection date");
 });
 
+await check("the live price page quotes the same market share as the sell-speed page", async () => {
+  const slug = slugs.find(s => models[s].lq && models[s].lq.s30 != null);
+  const share = Math.round(mdoc.lqm.s30 * 100);
+  const price = await (await get(`/pt/preco/${slug}`)).text();
+  const speed = await (await get(`/pt/liquidez/${slug}`)).text();
+  assert(price.includes(`(mercado: ${share})`), `/pt/preco/${slug} does not quote the market as ${share}`);
+  assert(speed.includes(`mercado: ${share}%`), `/pt/liquidez/${slug} does not quote the market as ${share}`);
+});
+
 await check("a year we hold data for but do not publish points at the model", async () => {
   const rec = models[deep];
   const published = new Set(yearPageYears(rec));
