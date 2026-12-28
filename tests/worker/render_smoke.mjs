@@ -1284,6 +1284,18 @@ check("the index says when a car on both sites started to count once", () => {
   assert(!(INDEX_NOTES["2026-09"] || []).some(t => /conta uma só vez/.test(t)), "the published September cut got the October note");
 });
 
+check("no page says that prices and advert counts still take both adverts of one car", () => {
+  const meth = renderMethodology({ stats, host: HOST, depositCount: 0, builtAt });
+  assert(/desde 4 de outubro de 2026 o número de anúncios, os preços pedidos,[^.]*contam cada carro uma só vez/.test(meth),
+    "the methodology does not say that prices and counts take one car once");
+  assert(!meth.includes("ainda incluem os dois anúncios"), "the methodology still says that both adverts count");
+  for (const key of ["2026-W41", "2026-10"]) {
+    const note = INDEX_NOTES[key].join(" ");
+    assert(/número de anúncios desce cerca de um quarto/.test(note), `${key} does not explain the fall in adverts`);
+    assert(!note.includes("não mudam de método"), `${key} says that the method did not change`);
+  }
+});
+
 check("the stand offer sits only on the noindex valuation results", () => {
   setAnalyticsId("G-TESTONLY");
   const rec = { t: "VW Golf", y: 2015, km: 40000, fu: "Diesel", p: 9000, fl: 9500, fm: 11000, fh: 12500, ms: deep };

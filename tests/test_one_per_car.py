@@ -1,3 +1,4 @@
+import ast
 import importlib.util
 import time
 from pathlib import Path
@@ -30,3 +31,11 @@ def test_a_frame_without_the_mark_is_left_alone(monkeypatch):
     _on(monkeypatch, "2026-12-01")
     frame = FRAME.drop(columns=["duplicate_of"])
     assert len(bdd._one_per_car(frame)) == 3
+
+
+def test_prices_counts_and_sell_speed_are_built_from_one_advert_per_car():
+    tree = ast.parse(Path(bdd.__file__).read_text(encoding="utf-8"))
+    first = {node.func.id: ast.unparse(node.args[0]) for node in ast.walk(tree)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.args}
+    assert first["build_model_pages"] == "_one_per_car(listings)"
+    assert first["build_liquidity"] == "_one_per_car(listings)"
