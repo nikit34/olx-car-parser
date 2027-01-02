@@ -5,7 +5,7 @@ import { fmtDate } from "./sinistro.js";
 
 export const USADOS_YEAR = 2026;
 export const USADOS_PATH = `/carros-usados-${USADOS_YEAR}`;
-export const USADOS_UPDATED = "2026-12-19";
+export const USADOS_UPDATED = "2027-01-01";
 const MIN_BAND_CELLS = 30;
 
 const FUEL_ORDER = ["Diesel", "Gasolina", "Elétrico", "Híbrido plug-in", "Híbrido", "GPL ou GNC"];
